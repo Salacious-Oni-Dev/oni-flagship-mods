@@ -16,11 +16,11 @@ namespace Mod2MatterEnvironment
     ///
     /// This augments the vanilla building rather than adding one: same art, same size, same 800 W, same research.
     /// - ONE mixed gas input pipe carries both reactants, as Stationeers' combustors take
-    ///   one input network's mixture (MATCH).
+    ///   one input network's mixture (same behavior).
     /// - OFF MIX: the burn is limited by whichever reactant is short and scales linearly: a fraction
     ///   f = min(H2 / one tick's H2, O2 / one tick's O2, 1) of the full burn, giving f x 800 W and
     ///   f x 0.9 kg/s water. That is CombustionResult.RunCombustion's min(fuel / 2, oxidiser / 1)
-    ///   and PowerGeneratorPipe's power linear in what burned (MATCH). Stationeers burns 0.9
+    ///   and PowerGeneratorPipe's power linear in what burned (same behavior). Stationeers burns 0.9
     ///   (PowerGeneratorPipe) or 0.99 (H2CombustorMachine) of the pair per tick; this burns all of
     ///   it, f = 1 on a correct mix (by choice).
     /// - LIQUID WATER OUT, not steam: steam booked at
@@ -42,7 +42,7 @@ namespace Mod2MatterEnvironment
     ///   Filter's): gas the building cannot burn (a reactant over its store, any inert gas) leaves
     ///   unburned there, never into the room. A correct mix never uses it. Its store holds 5 kg; with
     ///   the line missing or full the excess stays at the inlet and an off mix backs up and stops,
-    ///   with a status. Stationeers' machines send one mixture out of one port (STRUCTURAL: ONI pipes
+    ///   with a status. Stationeers' machines send one mixture out of one port (game-specific behavior: ONI pipes
     ///   carry one phase).
     /// - A reactant is taken only up to its store (100 s: 10 kg H2, 80 kg O2); a full store waits in
     ///   the input pipe while the other reactant still holds a burn tick, so an oversupplied correct
@@ -62,7 +62,7 @@ namespace Mod2MatterEnvironment
     ///   (257-270 K against 345 K). Storage's Insulate modifier does not help: it zeroes the chunk's
     ///   heat capacity once, keeps the handle, and the next set restores it. Stationeers'
     ///   PowerGeneratorPipe.OnAtmosphericTick burns its own InternalAtmosphere mixture at that
-    ///   mixture's temperature (MATCH: the fuel is read from the machine's own store).
+    ///   mixture's temperature (same behavior: the fuel is read from the machine's own store).
     /// - FUEL OFF THE SIM: reading the stored temperature alone did not hold, because vanilla's
     ///   intake merge (Storage.AddGasChunk) reads the chunk and writes it into InternalTemperature.
     ///   The input store's items are now unregistered from the sim while stored (FuelStoreOffSim).
@@ -547,8 +547,7 @@ namespace Mod2MatterEnvironment
         /// skip it. Every such path has gas at the inlet, so the inlet
         /// is satisfied if it is connected; RequireInputs reads IsSatisfied
         /// for the pipesHaveMass flag, and a value left over from an earlier call that saw an empty
-        /// pipe would stop the generator with gas at its inlet (release review of 24f4633; a
-        /// candidate for run 2's stop after 12.6 s, unverified).
+        /// pipe would stop the generator with gas at its inlet.
         /// </summary>
         private void MirrorConsumeBooks(bool took)
         {
@@ -654,10 +653,16 @@ namespace Mod2MatterEnvironment
         }
     }
 
-    [HarmonyPatch(typeof(HydrogenGeneratorConfig), nameof(HydrogenGeneratorConfig.CreateBuildingDef))]
+    /// <summary>: on <see cref="BuildingConfigEvents.Events.DefCreated"/>, was a
+    /// CreateBuildingDef postfix.</summary>
     internal static class HydrogenGeneratorConfig_CreateBuildingDef
     {
-        private static void Postfix(BuildingDef __result)
+        internal static void Install()
+        {
+            BuildingConfigEvents.For(HydrogenGeneratorConfig.ID).DefCreated += OnDefCreated;
+        }
+
+        private static void OnDefCreated(BuildingDef __result)
         {
             // The water leaves by a LIQUID pipe, bottom right. The secondary gas port (2,2) is
             // attached as a component (HydrogenCombustor.AttachPassThroughPort), as the Gas Filter's.
@@ -691,10 +696,16 @@ namespace Mod2MatterEnvironment
         }
     }
 
-    [HarmonyPatch(typeof(HydrogenGeneratorConfig), nameof(HydrogenGeneratorConfig.DoPostConfigureComplete))]
+    /// <summary>: on <see cref="BuildingConfigEvents.Events.CompleteConfigured"/>, was a
+    /// DoPostConfigureComplete postfix.</summary>
     internal static class HydrogenGeneratorConfig_DoPostConfigureComplete
     {
-        private static void Postfix(GameObject go)
+        internal static void Install()
+        {
+            BuildingConfigEvents.For(HydrogenGeneratorConfig.ID).CompleteConfigured += OnCompleteConfigured;
+        }
+
+        private static void OnCompleteConfigured(GameObject go, BuildingDef def)
         {
             // One mixed pipe into vanilla's storage (the first Storage, which the consumer
             // and the generator both resolve to).
@@ -769,23 +780,32 @@ namespace Mod2MatterEnvironment
         }
     }
 
-    [HarmonyPatch(typeof(EnergyGenerator), nameof(EnergyGenerator.EnergySim200ms))]
+    /// <summary>: on <see cref="SimTick.GeneratorTicking"/> / <see cref="SimTick.GeneratorTicked"/>,
+    /// was an EnergyGenerator.EnergySim200ms prefix + postfix (the postfix now looks the component up
+    /// again instead of carrying it in __state).</summary>
     internal static class EnergyGenerator_EnergySim200ms_Combustor
     {
-        private static void Prefix(EnergyGenerator __instance, float dt, out HydrogenCombustor __state)
+        internal static void Install()
         {
-            __state = __instance.GetComponent<HydrogenCombustor>();
-            if (__state != null)
+            SimTick.GeneratorTicking += OnTicking;
+            SimTick.GeneratorTicked += OnTicked;
+        }
+
+        private static void OnTicking(EnergyGenerator generator, float dt)
+        {
+            HydrogenCombustor combustor = generator.GetComponent<HydrogenCombustor>();
+            if (combustor != null)
             {
-                __state.BeforeTick(dt);
+                combustor.BeforeTick(dt);
             }
         }
 
-        private static void Postfix(float dt, HydrogenCombustor __state)
+        private static void OnTicked(EnergyGenerator generator, float dt)
         {
-            if (__state != null)
+            HydrogenCombustor combustor = generator.GetComponent<HydrogenCombustor>();
+            if (combustor != null)
             {
-                __state.AfterTick(dt);
+                combustor.AfterTick(dt);
             }
         }
     }
@@ -979,7 +999,7 @@ namespace Mod2MatterEnvironment
 
     /// <summary>Takes the input store's fuel off the sim as it is stored, and puts it back as it
     /// leaves (FuelStoreOffSim).</summary>
-    // Storage's private method, the only overload: (GameObject go, bool is_stored, bool is_initializing).
+    /// Storage's private method, the only overload: (GameObject go, bool is_stored, bool is_initializing).
     [HarmonyPatch(typeof(Storage), "ApplyStoredItemModifiers", new[] { typeof(GameObject), typeof(bool), typeof(bool) })]
     internal static class Storage_ApplyStoredItemModifiers_FuelStore
     {

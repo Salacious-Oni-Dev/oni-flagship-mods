@@ -22,7 +22,7 @@ namespace Ic10
         public double PendingLimitValue;
     }
 
-    // Stationeers' LogicSorter: a list of 32 filters a chip writes into the device's memory,
+    // the corresponding LogicSorter in Stationeers: a list of 32 filters a chip writes into the device's memory,
     // evaluated against each item that waits at the input. A match leaves by the second
     // export, anything else by the first. The list is not a program: no pointer, no reserved
     // cell, nothing the device erases; the only cell it ever writes is a

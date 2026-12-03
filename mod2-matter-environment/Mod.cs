@@ -11,7 +11,7 @@ namespace Mod2MatterEnvironment
     /// (OniFramework.MaterialPropertyRegistry) rather than here, so that any mod can read and
     /// extend them; a table private to a gameplay assembly would be reachable by nobody.
     ///
-    /// UserMod2's own OnLoad already calls Harmony.PatchAll() against this assembly.
+    /// This assembly's [HarmonyPatch] classes are applied by PatchTable.Register in OnLoad.
     /// </summary>
     public class Mod : UserMod2
     {
@@ -23,17 +23,31 @@ namespace Mod2MatterEnvironment
         /// the time any other hook this mod could use runs, the table is built, the substances
         /// are manifested and the native sim has already been sent the element list.
         ///
-        /// base.OnLoad still runs, so Harmony.PatchAll against this assembly is unaffected.
+        /// PatchTable.Register applies this assembly's patch classes after the version floors
+        /// .
         /// </summary>
         public override void OnLoad(Harmony harmony)
         {
-            base.OnLoad(harmony);
 
             // The framework API level this mod was built against. Reports only: Require logs a
-            // skew and returns false, and never throws. The overload with `out owner` also mints
+            // skew and returns false, and never throws. The overload with `out ` also mints
             // the prefix the dissolved-sugar and ethanol properties register under.
             OniFramework.ExtOwner owner;
-            OniFramework.FrameworkVersion.Require(0, 2, "Mod2MatterEnvironment", out owner);
+            OniFramework.FrameworkVersion.Require(0, 3, "Mod2MatterEnvironment", out owner);
+            OniFramework.LibraryVersion.Require(1, 4, "Mod2MatterEnvironment");
+            // The patch table applies this assembly's [HarmonyPatch] classes under Klei's Harmony id
+            // for this mod, so Klei's crash report still names the mod for a method it patched. A
+            // class whose target is gone is logged MISSING and skipped.
+            OniFramework.PatchTable.Register(assembly, harmony);
+            // From OnLoad: BuildingConfigEvents must be subscribed before the buildings load.
+            Db_Initialize_Grime.Install();
+            Db_Initialize_Hydration.Install();
+            ElectrolyzerConfig_CreateBuildingDef.Install();
+            SolarPanelConfig_CreateBuildingDef.Install();
+            HydrogenGeneratorConfig_CreateBuildingDef.Install();
+            HydrogenGeneratorConfig_DoPostConfigureComplete.Install();
+            EnergyGenerator_EnergySim200ms_Combustor.Install();
+            SugarWaterSourceTick.Install();
             // Mod 2 owns the Hydrogen Generator (HydrogenCombustor.cs: one mixed inlet, water after
             // each burn). Another mod's patch to the same building is set aside at load; with both
             // applied, the building made its water twice.
@@ -51,6 +65,26 @@ namespace Mod2MatterEnvironment
 
             PollutantElements.Register();
             NitrogenElements.Register();
+            // LOX cascade bridge stage: chlorine's vapour curve (ChlorineProperties.cs), data only.
+            ChlorineProperties.Register();
+            // Isopropanol, the second sanitizer alcohol; data on ElementRegistry, no new surface.
+            IsopropanolElements.Register();
+            // Alpha 3 chemistry data batch : the caustic family
+            // first, since the chlor-alkali cell (milestone 1) produces Caustic Solution.
+            ChemElementsCaustic.Register();
+            ChemElementsSulfur.Register();
+            ChemElementsCompounds.Register();
+            ChemElementsTable.Register();
+            // Chemistry: what the species are chemically and the chlor-alkali row, through
+            // the public facade; re-sent at every world open, since none of it is saved.
+            ChemReactions.Register();
+            OniFramework.Chemistry.PushToSimAtEveryOpening(harmony);
+            // The phase rules (sim.can_condense, sim.phase_curve, the molar masses) are element attributes
+            // the sim does not save. Before Mod only Mod 1 sent them, so with Mod 2 alone the sim had
+            // no condensation rule: a promoted room condensed on Klei's fixed threshold and a thin film there
+            // could not evaporate. Idempotent beside Mod 1's
+            // call: the registry installs the push once per process.
+            OniFramework.MaterialPropertyRegistry.PushToSimAtEveryOpening(harmony);
 
             // Smoke: the Soot element, Mod 2's fuel rows, and BurnAt armed. (The smoke system came from
             // an idea by Kaz.) Install only
@@ -93,6 +127,12 @@ namespace Mod2MatterEnvironment
             // touching Water now dissolves into it instead of layering.
             Fermentables.Install(harmony, owner);
             MashTun.Install();
+            // Mars fuel: the Sabatier reactor, CO2 + 4 ->
+            // CH4 + 2 H2O by the chemistry row R-SAB, unlocked by HVAC. See SabatierReactor.cs.
+            SabatierReactor.Install();
+            // Hydration: duplicants drink, and pee what they
+            // drank. OFF unless mod2-options.json says "Hydration": true; an ASTRONAUT game forces it on. See Hydration.cs.
+            Hydration.Install(harmony, path);
             SugarWaterSource.Enabled = true;
         }
     }

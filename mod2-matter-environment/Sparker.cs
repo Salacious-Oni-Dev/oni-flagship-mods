@@ -25,9 +25,9 @@ namespace Mod2MatterEnvironment
     /// edge, into the Sparker's own cell (`SimMessages.ModifyEnergy`, 0.005 kJ, source `Burner`,
     /// the id vanilla's rocket exhaust heats cells with, capped at the same 3200 K those calls
     /// use). Two differences from Stationeers remain, both by choice:
-    ///   * world-mounted, not in a pipe;
-    ///   * besides the activation spark, the Sparked flag is also set every tick while the input
-    ///     stays green ("each pulse, or every tick while on"). Those ticks add no energy.
+    /// * world-mounted, not in a pipe;
+    /// * besides the activation spark, the Sparked flag is also set every tick while the input
+    /// stays green ("each pulse, or every tick while on"). Those ticks add no energy.
     ///
     /// UNWIRED IS OFF. `LogicOperationalController.unNetworkedValue` defaults to 1, so a vanilla
     /// machine with no wire runs; an igniter that sparks forever because nobody wired it would
@@ -52,7 +52,7 @@ namespace Mod2MatterEnvironment
         public override BuildingDef CreateBuildingDef()
         {
             // Sized, built and placed like the donor's own building (LogicAlarmConfig): 1x1,
-            // refined metal, anywhere -- floor, wall or ceiling, with R360 to point its front.
+            // refined metal, anywhere -- floor, wall or ceiling, with to point its front.
             BuildingDef def = BuildingTemplates.CreateBuildingDef(Id, 1, 1, DonorKanim, 30, 30f,
                 BUILDINGS.CONSTRUCTION_MASS_KG.TIER0, MATERIALS.REFINED_METALS, 1600f,
                 BuildLocationRule.Anywhere, BUILDINGS.DECOR.PENALTY.TIER0,

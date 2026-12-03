@@ -1,0 +1,46 @@
+# THE LANDING SITE -- the subworld the lander comes down in, and the reason it comes down on the
+# surface at all.
+#
+# WHY A NEW SUBWORLD RATHER THAN A NUMBER. Where a start lands is not a coordinate, it is a TAG.
+# `TemplateSpawning.SpawnStartingTemplate` puts the starting base at the centroid of whichever
+# terrain cell carries `WorldGenTags.StartLocation`, and that tag comes from a subworld's
+# `centralFeature`. Klei's `subworlds/sandstone/SandstoneStart` is the only shipped subworld that
+# declares it, which is why every vanilla colony wakes up buried in sandstone: raising
+# `startingBasePositionVertical` alone just moves a sandstone cave nearer the sky.
+#
+# So this is a surface subworld that declares the same central feature. It is Klei's own
+# `subworlds/space/Surface` -- the crust band, regolith over mafic rock over granite -- with the
+# start feature added and `StartWorld` alongside it.
+#
+# `ErodePointToWorldTop` is what opens the sky. It is the tag Klei's Surface carries to make a
+# node reach the top of the world rather than stop under whatever was placed above it, and
+# without it the landing site is a pocket with rock over it, which is the thing this file exists
+# to stop being true.
+#
+# THE PLANET DOES THE REST. Nothing here places an atmosphere: cells with a path to space are
+# filled with carbon dioxide at Mars' declared pressure by the SimDLL's world environment, and
+# the ground under them radiates into Mars' ambient, which runs 220.15 K at midnight to 293.15 K
+# at noon. That is why the landing site is `VeryCold` and why it does not need to be anything
+# else: worldgen's band is only where the cells start, and the planet takes them from there.
+biomeNoise: noise/subworldFrozen
+temperatureRange: VeryCold
+pdWeight: 2
+minChildCount: 1
+density:
+  min: 70
+  max: 70
+avoidRadius: 50.0
+sampleBehaviour: PoissonDisk
+biomes:
+  - name: biomes/Mars/Dust  # Mod3 0.5.47 geology pass (was biomes/Misc/Surface)
+    weight: 1
+centralFeature:
+  type: features/generic/StartLocation
+borderOverride: marsBasalt
+tags:
+  - IgnoreCaveOverride
+  - NoGlobalFeatureSpawning
+  - RemoveWorldBorderOverVacuum
+  - ErodePointToWorldTop
+  - StartWorld
+zoneType: Barren

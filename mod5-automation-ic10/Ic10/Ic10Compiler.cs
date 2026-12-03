@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Ic10
 {
-    // The instruction set: one entry per Stationeers ScriptCommand. Each builder checks the
+    // The instruction set: one entry per the corresponding ScriptCommand in Stationeers. Each builder checks the
     // token count, parses the operands once, and returns the function the chip calls every
     // time the line runs.
     //

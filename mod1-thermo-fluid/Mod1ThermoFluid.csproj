@@ -2,15 +2,24 @@
   <PropertyGroup>
     <RootNamespace>Mod1ThermoFluid</RootNamespace>
     <AssemblyName>Mod1ThermoFluid</AssemblyName>
-    <Version>0.2.13</Version>
+    <Version>0.1.0-beta.1</Version>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="ElementFilterMergePatch.cs" />
+    <Compile Include="GasBridgeOneWayPatch.cs" />
+    <Compile Include="GasRunMover.cs" />
+    <Compile Include="Mod1Options.cs" />
+    <Compile Include="ChlorAlkaliCell.cs" />
     <Compile Include="SteamRoom.cs" />
     <Compile Include="BreathingPatch.cs" />
     <Compile Include="AirPhysiology.cs" />
     <Compile Include="SodaFountainCarbonation.cs" />
     <Compile Include="SubmergedGasVent.cs" />
     <Compile Include="DissolvedGasSensor.cs" />
+    <Compile Include="PipePressureSensor.cs" />
+    <Compile Include="DirectHeatExchanger.cs" />
+    <Compile Include="DewarWall.cs" />
+    <Compile Include="DewarCheck.cs" />
     <Compile Include="MixtureOverlays.cs" />
     <Compile Include="MixtureSnapshot.cs" />
     <Compile Include="MixtureOverlayModes.cs" />
@@ -24,6 +33,7 @@
     <Compile Include="Injector.cs" />
     <Compile Include="LiquidCompressor.cs" />
     <Compile Include="MassStringPatch.cs" />
+    <Compile Include="MixtureCellReaders.cs" />
     <Compile Include="Mod.cs" />
     <Compile Include="Mod1Log.cs" />
     <Compile Include="Overlay.cs" />
@@ -46,12 +56,7 @@
     <Compile Include="TankGerms.cs" />
     <None Include="mod.yaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="mod_info.yaml" CopyToOutputDirectory="PreserveNewest" />
-    <!-- kanim assets. Loaded by the game, not by us: KMod.Mod.LoadAnimation walks
-         <mod content path>/anim/*/*/ and registers each innermost directory as a
-         "<dirname>_kanim". The directory structure therefore has to survive into the output
-         verbatim, which is why this is a recursive glob with a Link that preserves the relative
-         path rather than a flat copy. anim/README.md carries the rest of the rules; the .md
-         itself is excluded because the loader warns about every file it cannot classify. -->
+    <!-- The game loads animations from anim/*/*/ and registers each innermost directory as <dirname>_kanim. Preserve that directory structure in the output with the recursive glob and Link metadata below. Exclude Markdown files because the animation loader warns about files it cannot classify. -->
     <None Include="anim\**\*" Exclude="anim\**\*.md" CopyToOutputDirectory="PreserveNewest">
       <Link>anim\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </None>

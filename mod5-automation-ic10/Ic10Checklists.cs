@@ -39,7 +39,7 @@ namespace Mod5AutomationIc10
 
         // Null on a building with no checklist. Looked up again when asked if OnSpawn found
         // none: a bin or a fridge can have no checklist at OnSpawn, depending on spawn order.
-        // Not spawn order: the fridge never got this component (see Ic10ChecklistPrefabPatch).
+        // Not spawn order: the fridge never got this component.
         // The rerun logged TreeFilterable found at spawn on both, so the second lookup is a
         // guard only.
         public Ic10Checklist Checklist
@@ -197,10 +197,14 @@ namespace Mod5AutomationIc10
     // the config's DoPostConfigureComplete. Not BuildingLoader.CreateBuildingComplete, which
     // runs BEFORE DoPostConfigureComplete: a fridge, whose config adds its Storage there,
     // would get no checklist.
-    [HarmonyPatch(typeof(Assets), nameof(Assets.AddBuildingDef))]
     internal static class Ic10ChecklistPrefabPatch
     {
-        private static void Postfix(BuildingDef def)
+        internal static void Hook()
+        {
+            OniFramework.GameEvents.BuildingDefAdded += OnDefAdded;
+        }
+
+        private static void OnDefAdded(BuildingDef def)
         {
             GameObject complete = def != null ? def.BuildingComplete : null;
             if (complete != null && complete.GetComponent<Storage>() != null

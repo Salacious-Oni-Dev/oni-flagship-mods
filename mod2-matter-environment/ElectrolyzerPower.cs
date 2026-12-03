@@ -1,4 +1,5 @@
 using HarmonyLib;
+using OniFramework;
 
 namespace Mod2MatterEnvironment
 {
@@ -6,7 +7,7 @@ namespace Mod2MatterEnvironment
     /// The Electrolyzer draws 960 W, not 120 W, in every game.
     ///
     /// Once the Hydrogen Generator gives its water back as steam (HydrogenCombustor.cs), electrolyzer
-    /// plus generator is a loop closed in mass: water -> H2 + O2 -> steam -> water. At vanilla's
+    /// plus generator is a loop closed in mass: water -> + O2 -> steam -> water. At vanilla's
     /// 120 W it made about +690 W per generator from nothing but a heat sink. The generator burns
     /// 0.9 kg/s of reactants at 1:8, which is 0.9 kg/s of water, so 0.9 of an electrolyzer:
     /// 0.9 x 960 = 864 W against the generator's 800 W, net -64 W before any pump. The hydrogen side
@@ -19,14 +20,20 @@ namespace Mod2MatterEnvironment
     /// ActiveUsedPower 3600 W). ONI's ElementConverter runs at a fixed rate, so this keeps the
     /// fixed rate and charges one fixed wattage, by choice.
     /// </summary>
-    [HarmonyPatch(typeof(ElectrolyzerConfig), nameof(ElectrolyzerConfig.CreateBuildingDef))]
+    /// Handles <see cref="BuildingConfigEvents.Events.DefCreated"/>, was a
+    /// CreateBuildingDef postfix.
     internal static class ElectrolyzerConfig_CreateBuildingDef
     {
         public const float ActiveWatts = 960f;
 
-        private static void Postfix(BuildingDef __result)
+        internal static void Install()
         {
-            __result.EnergyConsumptionWhenActive = ActiveWatts;
+            BuildingConfigEvents.For(ElectrolyzerConfig.ID).DefCreated += OnDefCreated;
+        }
+
+        private static void OnDefCreated(BuildingDef def)
+        {
+            def.EnergyConsumptionWhenActive = ActiveWatts;
         }
     }
 }

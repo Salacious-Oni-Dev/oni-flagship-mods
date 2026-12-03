@@ -14,9 +14,9 @@ namespace Mod5AutomationIc10
     // computes is in
     // Ic10/Ic10LogicUnits.cs, where the offline tests reach it; this file holds a unit's
     // choices, saves them and runs it once per half second; the player makes the choices on
-    // its side screen (Ic10UnitSideScreen).
+    // its side screen.
     //
-    // ALL ART IS PLACEHOLDER ART. A unit is set up on its side screen (Ic10UnitSideScreen).
+    // ALL ART IS PLACEHOLDER ART. A unit is set up on its side screen.
     public enum Ic10UnitKind
     {
         Reader,
@@ -213,7 +213,7 @@ namespace Mod5AutomationIc10
             Show(force: false);
         }
 
-        // The status lamp, as Stationeers' LogicOnOffButton.RefreshState lights it: "off" (red)
+        // The status lamp, as the corresponding LogicOnOffButton in Stationeers.RefreshState lights it: "off" (red)
         // while not Powered, "error" (orange) while powered with Error 1, "on" (green) otherwise.
         // Our units take no power, so Powered is the on/off switch alone, which is what
         // Device.AssessPower leaves of it on a supplied network (isOn false clears Powered).
@@ -456,7 +456,7 @@ namespace Mod5AutomationIc10
 
         private void OnRefreshUserMenu(object data)
         {
-            // The choices are on the side screen (Ic10UnitSideScreen).
+            // The choices are on the side screen.
             // The writer switch's own switch (InteractableType.Activate in Stationeers).
             Ic10LogicWriterSwitch writerSwitch = unit as Ic10LogicWriterSwitch;
             if (writerSwitch != null)

@@ -107,6 +107,14 @@ namespace Mod1ThermoFluid
             def.UtilityOutputOffset = new CellOffset(0, 0);
             def.PowerInputOffset = new CellOffset(0, 0);
 
+            // AN AUTOMATION INPUT (Mod 1 0.3.0, LOXCHAIN arm 2): the LogicOperationalController
+            // added in DoPostConfigureComplete had no port to read, so nothing could wire to the
+            // pump. On the top tile, beside the suction. Unwired, the pump stays enabled, as
+            // vanilla's do. A disabled pump returns before Pump (the IsOperational gate in
+            // Sim200ms), so it never goes Active and vanilla EnergyConsumer.WattsUsed bills 0 W.
+            def.LogicInputPorts = LogicOperationalController.CreateSingleInputPortList(
+                new CellOffset(0, 1));
+
             GeneratedBuildings.RegisterWithOverlay(OverlayScreen.GasVentIDs, Id);
             return def;
         }
@@ -143,16 +151,16 @@ namespace Mod1ThermoFluid
             // above, so with the pair gone `pipesHaveRoom` can never become true: it is false on
             // the prefab and nothing is left alive to set it.
             //
-            // `Operational.IsOperational` is the AND of every flag, and `Pump()` returns
+            // `Operational.IsOperational` is the AND of every flag, and `Pump` returns
             // immediately when it is false, so the pump would silently never turn -- invisibly:
             // powered=True, building_enabled=True, ports_not_overlapping=True,
             // output_connected=True, LogicOperational=True, pipesHaveRoom=False. Every check a
             // human would think to make passes.
             //
             // Destroyed on the PREFAB rather than in OnSpawn on purpose: a flag already written
-            // into Operational's dictionary stays in it after its owner is gone, so the only
+            // into Operational's dictionary stays in it after its is gone, so the only
             // moment at which removing these is clean is before any instance exists. The pump does
-            // its own connection checking anyway -- `Pump()` will not run without HasConduit on
+            // its own connection checking anyway -- `Pump` will not run without HasConduit on
             // both ports and a source network with mass in it.
             Object.DestroyImmediate(go.GetComponent<RequireInputs>());
             Object.DestroyImmediate(go.GetComponent<RequireOutputs>());
@@ -202,10 +210,17 @@ namespace Mod1ThermoFluid
         public float MeasuredLitresPerSecond { get; private set; }
 
         /// <summary>
+        /// Mass moved on the last tick alone, 0 on a tick that moved nothing (a gated, unpowered
+        /// or starved pump). A harness reads it beside the pump's operational state at one
+        /// instant (LOXCHAIN arm 2's gate check); PumpedKg is the running total.
+        /// </summary>
+        public float LastTickKg { get; private set; }
+
+        /// <summary>
         /// Sensible heat (m*c*T, kJ) of the gas this pump has taken out of its suction network and
         /// delivered, counted at the suction temperature, before the pump's own work is added.
         /// With <see cref="PurgeValveComponent.DeliveredEnthalpyKJ"/> it closes an energy balance
-        /// on the suction line between the two (a SUCTION LINE HEAT readout), which is
+        /// on the suction line between the two (PHASELOOP's SUCTION LINE HEAT line), which is
         /// how heat that line loses to the rooms it crosses gets measured rather than guessed.
         /// </summary>
         public float SuctionEnthalpyKJ { get; private set; }
@@ -245,6 +260,7 @@ namespace Mod1ThermoFluid
             try
             {
                 MeasuredLitresPerSecond = 0f;
+                LastTickKg = 0f;
                 Pump(dt);
             }
             catch (System.Exception e)
@@ -417,6 +433,7 @@ namespace Mod1ThermoFluid
             if (movedKg > 0f)
             {
                 PumpedKg += movedKg;
+                LastTickKg = movedKg;
                 WorkKJ += workAppliedJoules * WattsToKilowatts;
                 MeasuredLitresPerSecond = displacedLitres / dt;
             }

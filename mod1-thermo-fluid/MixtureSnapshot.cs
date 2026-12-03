@@ -7,7 +7,7 @@ namespace Mod1ThermoFluid
     /// <summary>
     /// ONE COPY A TICK OF EVERYTHING THE TWO MIXTURE OVERLAYS READ.
     ///
-    /// Both layers the overlays draw -- the dissolved gas and the volume-fractions layer's
+    /// Both layers the overlays draw -- Layer C's dissolved gas and the volume-fractions layer's
     /// per-cell species -- are SimDLL extension cell properties, and the managed way to read one
     /// cell of one is <c>SimExtCellProperties.TryReadFloat</c>, which takes the sim's worker
     /// barrier. That is the right call for a hover card and the wrong one for an overlay by two
@@ -104,7 +104,7 @@ namespace Mod1ThermoFluid
         private bool hooked;
 
         // Lane -> element index, rebuilt whenever a lane answers with an element this cache does
-        // not have yet. The assignment is stable for a session (DissolvedGas's own doc comment:
+        // not have yet. The assignment is stable for one game process (DissolvedGas's own doc comment:
         // "a gas never changes lane"), so this is built once in practice.
         private int[] laneElementIdx;
 

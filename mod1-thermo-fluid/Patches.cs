@@ -7,22 +7,24 @@ namespace Mod1ThermoFluid
 {
     /// <summary>
     /// A debug key for the gas mixture. Press F9 over any cell:
-    ///   - if the cell has no gas-mixture state yet, convert up to 1 kg of whatever vanilla
-    ///     gas is actually there (via GasMixtureFacade.ConvertFromVanilla, same conserving
-    ///     transfer GasMixtureInjectorComponent in Injector.cs uses), which also activates
-    ///     volume-fractions tracking for the whole world (see ActivateVolumeFractions in
-    ///     the SimDLL's sim/simdll.cpp);
-    ///   - read the dominant species back through the facade and log it.
+    /// - if the cell has no gas-mixture state yet, convert up to 1 kg of whatever vanilla
+    /// gas is actually there (via GasMixtureFacade.ConvertFromVanilla, same conserving
+    /// transfer GasMixtureInjectorComponent in Injector.cs uses), which also activates
+    /// volume-fractions tracking for the whole world (see ActivateVolumeFractions in
+    /// the SimDLL's sim/simdll.cpp);
+    /// - read the dominant species back through the facade and log it.
     /// </summary>
     /// <summary>
     /// Spawns GasMixtureOverlay once when the game object graph comes up -- the standard
     /// "own GameObject, not a vanilla one" pattern, so the overlay never depends on a specific
     /// Klei UI object surviving a scene change.
     /// </summary>
-    [HarmonyPatch(typeof(Game), "OnSpawn")]
+    /// Handles GameEvents.GameSpawned. Previously used Game.OnSpawn postfix.
     internal static class Game_OnSpawn
     {
-        private static void Postfix()
+        internal static void Hook() => OniFramework.GameEvents.GameSpawned += Run;
+
+        private static void Run()
         {
             // Hand the SimDLL the registry's own molecular masses before anything reads a
             // pressure (MaterialPropertyRegistry.PushMolecularMassesToSim). Klei
@@ -49,7 +51,7 @@ namespace Mod1ThermoFluid
             // whatever is dissolved in it, so a carbonated pond stops rendering byte-identically
             // to a plain one. Sent here rather than at OnLoad because it reads element colours
             // and molar masses out of the live element table, and because the lane assignment it
-            // describes is remade every session -- the same reason the two messages above are
+            // describes is remade each game process -- the same reason the two messages above are
             // sent here.
             //
             // Pushed at the framework's own defaults (10 g/kg full scale, 0.45 blend ceiling),
@@ -66,7 +68,7 @@ namespace Mod1ThermoFluid
             // session. Framework defaults: fizz at 10% over saturation, half the excess in ~35 s.
             OniFramework.Effervescence.Push();
 
-            // oni-mod-compat decision 0003: the Stock Bug Fix mutual-detection warning has to
+            // the Stock Bug Fix mutual-detection warning has to
             // run from here, not from GeneratorEnthalpy.Install (called at THIS mod's own
             // OnLoad) -- see WarnIfStockBugFixPresent's own doc comment for the live boot that
             // found why. By Game.OnSpawn every mod's OnLoad has run, regardless of mods.json
@@ -109,10 +111,12 @@ namespace Mod1ThermoFluid
     /// no new BuildingDef, no new kanim, no tech-tree entry. Every sensor a player places
     /// starts feeding its own cell's vanilla atmosphere into the gas-mixture layer.
     /// </summary>
-    [HarmonyPatch(typeof(LogicElementSensorGasConfig), "DoPostConfigureComplete")]
+    /// Handles BuildingConfigEvents CompleteConfigured. Previously used DoPostConfigureComplete postfix.
     internal static class LogicElementSensorGasConfig_DoPostConfigureComplete
     {
-        private static void Postfix(GameObject go)
+        internal static void Hook() => OniFramework.BuildingConfigEvents.For(LogicElementSensorGasConfig.ID).CompleteConfigured += Run;
+
+        private static void Run(GameObject go, BuildingDef def)
         {
             if (go.GetComponent<GasMixtureInjectorComponent>() == null)
             {
@@ -128,10 +132,12 @@ namespace Mod1ThermoFluid
     /// releasing gas-mixture mass back into its own cell's vanilla atmosphere, closing the
     /// loop the sensor opened.
     /// </summary>
-    [HarmonyPatch(typeof(GasVentConfig), "DoPostConfigureComplete")]
+    /// Handles BuildingConfigEvents CompleteConfigured. Previously used DoPostConfigureComplete postfix.
     internal static class GasVentConfig_DoPostConfigureComplete
     {
-        private static void Postfix(GameObject go)
+        internal static void Hook() => OniFramework.BuildingConfigEvents.For(GasVentConfig.ID).CompleteConfigured += Run;
+
+        private static void Run(GameObject go, BuildingDef def)
         {
             if (go.GetComponent<GasMixtureExtractorComponent>() == null)
             {
@@ -149,7 +155,7 @@ namespace Mod1ThermoFluid
     /// first real gameplay mechanic (not a debug key): every placed pump starts pulling its own
     /// cell's real vanilla atmosphere and dispensing it into a real connected gas pipe.
     ///
-    /// FOUND LIVE (user caught it): a real Gas Pump already ships its OWN working
+    /// Behavior LIVE (user caught it): a real Gas Pump already ships its OWN working
     /// `ElementConsumer` (0.5 kg/s from its own cell into a 1 kg vanilla Storage) and
     /// `ConduitDispenser` (`alwaysDispense=true`, in `GasPumpConfig.
     /// DoPostConfigureComplete`) -- meaning vanilla's Gas Pump already moves real gas into a
@@ -161,8 +167,8 @@ namespace Mod1ThermoFluid
     /// on/off switches, not a component removal) so our intake is the only thing moving gas.
     ///
     /// WITHOUT THE STORAGE FIX BELOW the pump silently stops moving anything even with full power and abundant real material
-    /// right next to it. Root cause, in `Pump.UpdateOperational()`: it sets
-    /// an `Operational.Flag.Type.Requirement` flag to `!storage.IsFull() && IsPumpable(...)` --
+    /// right next to it. Root cause, in `Pump.UpdateOperational`: it sets
+    /// an `Operational.Flag.Type.Requirement` flag to `!storage.IsFull && IsPumpable(...)` --
     /// vanilla's own internal `Storage` (a 20kg cap, unrelated to this mod's own tank) can pick
     /// up one real item during the brief window before/around this postfix's own disable calls
     /// take effect (`ElementConsumer.OnActiveChanged` re-calls `EnableConsumption` on every
@@ -177,10 +183,10 @@ namespace Mod1ThermoFluid
     /// which is the real, correct "is there material nearby" signal this mod actually wants.
     /// </summary>
     /// <summary>
-    /// oni-mod-compat decision 0004: Priority.Low so this always runs LAST among
+    /// Priority.Low so this always runs LAST among
     /// DoPostConfigureComplete postfixes on this building. The `Storage.capacityKg = infinity`
     /// line above is not a tuning value this mod can afford to lose -- it is the fix for the
-    /// Pump.UpdateOperational() stuck-Requirement-flag bug described above, and a capacity mod
+    /// Pump.UpdateOperational stuck-Requirement-flag bug described above, and a capacity mod
     /// (Customize Buildings, confirmed by field-level IL diff to write the same Storage.
     /// capacityKg) setting a finite value after this patch runs would silently reopen that bug.
     /// Running last means this always has the final say on that one field, regardless of what
@@ -189,11 +195,12 @@ namespace Mod1ThermoFluid
     /// compressor-intake mechanic is attached (ElementConsumer/ConduitDispenser both disabled
     /// above).
     /// </summary>
-    [HarmonyPatch(typeof(GasPumpConfig), "DoPostConfigureComplete")]
-    [HarmonyPriority(Priority.Low)]
+    /// Handles BuildingConfigEvents CompleteConfigured. Previously used Priority.Low DoPostConfigureComplete postfix; the Library fires CompleteConfigured right after DoPostConfigureComplete returns, so after every Harmony postfix on it: the old Priority.Low "run last" holds.
     internal static class GasPumpConfig_DoPostConfigureComplete
     {
-        private static void Postfix(GameObject go)
+        internal static void Hook() => OniFramework.BuildingConfigEvents.For(GasPumpConfig.ID).CompleteConfigured += Run;
+
+        private static void Run(GameObject go, BuildingDef def)
         {
             if (go.GetComponent<GasMixtureCompressorIntakeComponent>() == null)
             {
@@ -218,31 +225,12 @@ namespace Mod1ThermoFluid
                 storage.capacityKg = float.PositiveInfinity;
             }
 
-            // THE "Pipe Blocked" STATUS is not Pump.OnConduitUpdate's ConduitBlocked (that stays
-            // False) but `ConduitBlockedMultiples` ("Output Pipe is blocked"), owned by
-            // `RequireOutputs` -- added by `BuildingLoader`'s `UpdateComponentRequirement<RequireOutputs>(go,
-            // def.OutputConduitType != ConduitType.None)` -- added generically to ANY building
-            // with a real output conduit type, completely separate from GasPumpConfig/
-            // LiquidPumpConfig's own code, which is why it was never found by grepping either
-            // config). `RequireOutputs.UpdatePipeRoomState()` checks
-            // `GetConduitFlow().IsConduitEmpty(utilityCell)` -- NOT a mass-cap check at all --
-            // and flags "blocked" whenever the output pipe holds ANY real mass. That's the
-            // correct vanilla behavior for a discrete-batch producer (a pipe that should clear
-            // between outputs), but wrong for this mod's own continuous-flow mechanic, which
-            // deliberately keeps the pipe non-empty at all times.
-            //
-            // AND THIS ONE KEEPS VANILLA'S ESCAPE HATCH, where the Water Sieve and the Steam
-            // Turbine no longer need it. `OniFramework.ConduitBackpressure` redefines the gate
-            // from "the port tile is empty" to "the port tile has room", which is enough for a
-            // producer that fills a line. It is NOT enough for a pump whose whole job is to hold
-            // a network AT capacity: a gas conduit's MaxMass is 1 kg, this mod's air loop runs
-            // its ring saturated on purpose, and the tile at the port therefore has no room by
-            // any honest reading of the word. Without this line the air loop's diffusers stop
-            // dead.
-            //
-            // An open question: the right gate for a
-            // saturated continuous-flow network is whether the NETWORK can accept, not whether
-            // one tile can, and neither this hatch nor ConduitBackpressure asks that yet.
+            // RequireOutputs raises ConduitBlockedMultiples whenever the output tile contains mass.
+            // BuildingLoader adds it to every building with an output conduit. That batch-production check
+            // blocks continuous-flow pumps whose pipes intentionally stay full. ConduitBackpressure allows
+            // a tile with available capacity, but a saturated gas loop can still have no capacity at its
+            // port. Preserve this pump's bypass so its diffusers continue to operate. A complete gate would
+            // measure the receiving network's ability to accept flow.
             RequireOutputs requireOutputs = go.GetComponent<RequireOutputs>();
             if (requireOutputs != null)
             {
@@ -257,8 +245,8 @@ namespace Mod1ThermoFluid
     /// mechanic. Storage-themed building, so "this is where compressed gas accumulates" needs
     /// no new kanim or flavor text to make sense.
     ///
-    /// FOUND LIVE (user caught it): pipe pressure showed real gas moving, but the
-    /// tank never filled. Root cause, : a real Gas Reservoir already ships
+    /// Behavior LIVE (user caught it): pipe pressure showed real gas moving, but the
+    /// tank never filled. Root cause: a real Gas Reservoir already ships
     /// its OWN working `ConduitConsumer` (`GasReservoirConfig.ConfigureBuildingTemplate`),
     /// `consumptionRate` left at its class default of `float.PositiveInfinity` -- it drains the
     /// ENTIRE pipe segment into vanilla's own `Storage` every single frame (no once-per-second
@@ -270,10 +258,12 @@ namespace Mod1ThermoFluid
     /// status item on this building will now permanently read empty, since nothing feeds it
     /// anymore -- this mod's own tooltip/overlay is the real readout now.
     /// </summary>
-    [HarmonyPatch(typeof(GasReservoirConfig), "DoPostConfigureComplete")]
+    /// Handles BuildingConfigEvents CompleteConfigured. Previously used DoPostConfigureComplete postfix.
     internal static class GasReservoirConfig_DoPostConfigureComplete
     {
-        private static void Postfix(GameObject go)
+        internal static void Hook() => OniFramework.BuildingConfigEvents.For(GasReservoirConfig.ID).CompleteConfigured += Run;
+
+        private static void Run(GameObject go, BuildingDef def)
         {
             if (go.GetComponent<GasMixtureTankComponent>() == null)
             {
@@ -284,6 +274,15 @@ namespace Mod1ThermoFluid
             if (conduitConsumer != null)
             {
                 conduitConsumer.SetOnState(false);
+            }
+
+            // Mod (cabin-air proposal v3 (1)): the tank owns the output port too
+            // (GasMixtureTankComponent.Dispense). Vanilla's public switch, as for the consumer (ConduitDispenser;
+            // its ConduitUpdate is gated on isOn at:126).
+            ConduitDispenser conduitDispenser = go.GetComponent<ConduitDispenser>();
+            if (conduitDispenser != null)
+            {
+                conduitDispenser.SetOnState(false);
             }
         }
     }
@@ -299,27 +298,28 @@ namespace Mod1ThermoFluid
     ///
     /// WITHOUT THE STORAGE FIX BELOW the pump silently stops moving anything even
     /// with abundant real material available. Root cause, in
-    /// `Pump.UpdateOperational()` -- see `GasPumpConfig_DoPostConfigureComplete`'s own doc
+    /// `Pump.UpdateOperational` -- see `GasPumpConfig_DoPostConfigureComplete`'s own doc
     /// comment above for the full mechanism (identical `Pump` component, same bug, same fix):
     /// vanilla's own internal `Storage` (20kg cap) can pick up one real item before this
     /// postfix's disable calls fully take hold, nothing ever drains it back out once
-    /// `ConduitDispenser` is off, and a full `Storage` makes `Pump.UpdateOperational()`'s
+    /// `ConduitDispenser` is off, and a full `Storage` makes `Pump.UpdateOperational`'s
     /// Requirement flag permanently false -- which permanently blocks this mod's own intake
     /// (gated on `operational.IsOperational`) regardless of real local material. Fixed the same
     /// way: `Storage.capacityKg` bumped to infinite so it can never report full.
     /// </summary>
     /// <summary>
-    /// oni-mod-compat decision 0004: Priority.Low, same reasoning as
+    /// Priority.Low, same reasoning as
     /// GasPumpConfig_DoPostConfigureComplete -- Storage.capacityKg=infinity here is the fix for
-    /// the identical Pump.UpdateOperational() bug, and Customize Buildings writes the same field
+    /// the identical Pump.UpdateOperational bug, and Customize Buildings writes the same field
     /// (confirmed by field-level IL diff). Running last keeps the fix in effect no matter what a
     /// capacity mod sets it to.
     /// </summary>
-    [HarmonyPatch(typeof(LiquidPumpConfig), "DoPostConfigureComplete")]
-    [HarmonyPriority(Priority.Low)]
+    /// Handles BuildingConfigEvents CompleteConfigured. Previously used Priority.Low DoPostConfigureComplete postfix; the Library fires CompleteConfigured right after DoPostConfigureComplete returns, so after every Harmony postfix on it: the old Priority.Low "run last" holds.
     internal static class LiquidPumpConfig_DoPostConfigureComplete
     {
-        private static void Postfix(GameObject go)
+        internal static void Hook() => OniFramework.BuildingConfigEvents.For(LiquidPumpConfig.ID).CompleteConfigured += Run;
+
+        private static void Run(GameObject go, BuildingDef def)
         {
             if (go.GetComponent<LiquidMixtureCompressorIntakeComponent>() == null)
             {
@@ -344,31 +344,12 @@ namespace Mod1ThermoFluid
                 storage.capacityKg = float.PositiveInfinity;
             }
 
-            // THE "Pipe Blocked" STATUS is not Pump.OnConduitUpdate's ConduitBlocked (that stays
-            // False) but `ConduitBlockedMultiples` ("Output Pipe is blocked"), owned by
-            // `RequireOutputs` -- added by `BuildingLoader`'s `UpdateComponentRequirement<RequireOutputs>(go,
-            // def.OutputConduitType != ConduitType.None)` -- added generically to ANY building
-            // with a real output conduit type, completely separate from GasPumpConfig/
-            // LiquidPumpConfig's own code, which is why it was never found by grepping either
-            // config). `RequireOutputs.UpdatePipeRoomState()` checks
-            // `GetConduitFlow().IsConduitEmpty(utilityCell)` -- NOT a mass-cap check at all --
-            // and flags "blocked" whenever the output pipe holds ANY real mass. That's the
-            // correct vanilla behavior for a discrete-batch producer (a pipe that should clear
-            // between outputs), but wrong for this mod's own continuous-flow mechanic, which
-            // deliberately keeps the pipe non-empty at all times.
-            //
-            // AND THIS ONE KEEPS VANILLA'S ESCAPE HATCH, where the Water Sieve and the Steam
-            // Turbine no longer need it. `OniFramework.ConduitBackpressure` redefines the gate
-            // from "the port tile is empty" to "the port tile has room", which is enough for a
-            // producer that fills a line. It is NOT enough for a pump whose whole job is to hold
-            // a network AT capacity: a gas conduit's MaxMass is 1 kg, this mod's air loop runs
-            // its ring saturated on purpose, and the tile at the port therefore has no room by
-            // any honest reading of the word. Without this line the air loop's diffusers stop
-            // dead.
-            //
-            // An open question: the right gate for a
-            // saturated continuous-flow network is whether the NETWORK can accept, not whether
-            // one tile can, and neither this hatch nor ConduitBackpressure asks that yet.
+            // RequireOutputs raises ConduitBlockedMultiples whenever the output tile contains mass.
+            // BuildingLoader adds it to every building with an output conduit. That batch-production check
+            // blocks continuous-flow pumps whose pipes intentionally stay full. ConduitBackpressure allows
+            // a tile with available capacity, but a saturated gas loop can still have no capacity at its
+            // port. Preserve this pump's bypass so its diffusers continue to operate. A complete gate would
+            // measure the receiving network's ability to accept flow.
             RequireOutputs requireOutputs = go.GetComponent<RequireOutputs>();
             if (requireOutputs != null)
             {
@@ -388,10 +369,12 @@ namespace Mod1ThermoFluid
     /// hit and fixed the same way. Same known cosmetic side effect: vanilla's own Storage-based
     /// fill status item reads empty since nothing feeds it anymore.
     /// </summary>
-    [HarmonyPatch(typeof(LiquidReservoirConfig), "DoPostConfigureComplete")]
+    /// Handles BuildingConfigEvents CompleteConfigured. Previously used DoPostConfigureComplete postfix.
     internal static class LiquidReservoirConfig_DoPostConfigureComplete
     {
-        private static void Postfix(GameObject go)
+        internal static void Hook() => OniFramework.BuildingConfigEvents.For(LiquidReservoirConfig.ID).CompleteConfigured += Run;
+
+        private static void Run(GameObject go, BuildingDef def)
         {
             if (go.GetComponent<LiquidMixtureTankComponent>() == null)
             {
@@ -418,15 +401,15 @@ namespace Mod1ThermoFluid
     /// The headline number understates it. Petroleum as the standard CH2 repeat unit
     /// (14.027 g/mol) against those same rates, per second:
     ///
-    ///     IN    2.000 kg petroleum  = 142.58 mol CH2  ->  C 142.58 mol,  H 285.16 mol
-    ///     OUT   0.500 kg CO2        =  11.36 mol      ->  C  11.36 mol,  O  22.72 mol
-    ///           0.750 kg DirtyWater =  41.63 mol H2O  ->  H  83.26 mol,  O  41.63 mol
+    /// IN 2.000 kg petroleum = 142.58 mol CH2 -> C 142.58 mol, H 285.16 mol
+    /// OUT 0.500 kg CO2 = 11.36 mol -> C 11.36 mol, O 22.72 mol
+    /// 0.750 kg DirtyWater = 41.63 mol H2O -> H 83.26 mol, O 41.63 mol
     ///
-    ///     carbon    142.58 -> 11.36 mol   1.576 kg/s DESTROYED  (92.0% of the fuel's carbon)
-    ///     hydrogen  285.16 -> 83.26 mol   0.204 kg/s DESTROYED  (70.8%)
-    ///     oxygen      0    -> 64.35 mol   1.030 kg/s CREATED from nothing
-    ///                                     ------
-    ///                                     -0.750 kg/s net
+    /// carbon 142.58 -> 11.36 mol 1.576 kg/s DESTROYED (92.0% of the fuel's carbon)
+    /// hydrogen 285.16 -> 83.26 mol 0.204 kg/s DESTROYED (70.8%)
+    /// oxygen 0 -> 64.35 mol 1.030 kg/s CREATED from nothing
+    /// ------
+    /// -0.750 kg/s net
     ///
     /// The net closes on the headline exactly, which is what makes the decomposition worth
     /// trusting: the building is not leaking 0.75 kg/s, it is deleting 1.78 kg/s of fuel atoms
@@ -456,8 +439,8 @@ namespace Mod1ThermoFluid
     /// storage reaches a threshold, which a duplicant then sweeps. Both constants below are
     /// borrowed from it rather than invented:
     ///
-    ///     elementDropper.emitMass   = 10f;                      // FertilizerMakerConfig
-    ///     elementDropper.emitOffset = new Vector3(0f, 1f, 0f);  // FertilizerMakerConfig
+    /// elementDropper.emitMass = 10f; // FertilizerMakerConfig
+    /// elementDropper.emitOffset = new Vector3(0f, 1f, 0f); // FertilizerMakerConfig
     ///
     /// At 0.75 kg/s that is one 10 kg chunk every 13.3 s, and the generator never stalls,
     /// because it always has room to keep producing.
@@ -478,7 +461,7 @@ namespace Mod1ThermoFluid
     /// conversion-enthalpy rule from the fuel that produced it, which is where it belongs.
     /// </summary>
     /// <summary>
-    /// oni-mod-compat decision 0004: Priority.Low so this always runs LAST among
+    /// Priority.Low so this always runs LAST among
     /// DoPostConfigureComplete postfixes on this building (Harmony executes postfixes in the
     /// same priority-descending order as prefixes -- lower priority = later). This patch reads
     /// generator.formula fresh at call time and measures the mass gap rather than assuming one,
@@ -489,8 +472,7 @@ namespace Mod1ThermoFluid
     /// (Carbon Revolution's Postfix never reads formula.outputs first) would silently drop this
     /// output again.
     /// </summary>
-    [HarmonyPatch(typeof(PetroleumGeneratorConfig), "DoPostConfigureComplete")]
-    [HarmonyPriority(Priority.Low)]
+    /// Handles BuildingConfigEvents CompleteConfigured. Previously used Priority.Low DoPostConfigureComplete postfix; the Library fires CompleteConfigured right after DoPostConfigureComplete returns, so after every Harmony postfix on it: the old Priority.Low "run last" holds.
     internal static class PetroleumGeneratorConfig_DoPostConfigureComplete
     {
         /// <summary>
@@ -501,7 +483,9 @@ namespace Mod1ThermoFluid
         /// </summary>
         private const float SootRateKgPerSecond = 0.75f;
 
-        private static void Postfix(GameObject go)
+        internal static void Hook() => OniFramework.BuildingConfigEvents.For(PetroleumGeneratorConfig.ID).CompleteConfigured += Run;
+
+        private static void Run(GameObject go, BuildingDef def)
         {
             EnergyGenerator generator = go.GetComponent<EnergyGenerator>();
             if (generator == null || generator.formula.inputs == null
@@ -581,10 +565,12 @@ namespace Mod1ThermoFluid
         }
     }
 
-    [HarmonyPatch(typeof(Game), "Update")]
+    // Handles GameEvents.FrameEnded. Previously used Game.Update postfix.
     internal static class Game_Update
     {
-        private static void Postfix()
+        internal static void Hook() => OniFramework.GameEvents.FrameEnded += Run;
+
+        private static void Run()
         {
             if (!Input.GetKeyDown(KeyCode.F9))
             {
@@ -645,10 +631,12 @@ namespace Mod1ThermoFluid
     /// engage no matter how many cells get F9'd -- exactly the confusion that motivated adding
     /// this. Press F10 over any cell to actually promote whichever room contains it.
     /// </summary>
-    [HarmonyPatch(typeof(Game), "Update")]
+    /// Handles GameEvents.FrameEnded. Previously used Game.Update postfix.
     internal static class Game_Update_PromoteRoom
     {
-        private static void Postfix()
+        internal static void Hook() => OniFramework.GameEvents.FrameEnded += Run;
+
+        private static void Run()
         {
             if (!Input.GetKeyDown(KeyCode.F10))
             {

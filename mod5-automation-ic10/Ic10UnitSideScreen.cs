@@ -14,7 +14,7 @@ namespace Mod5AutomationIc10
     // Stationeers sets a logic unit with the screwdriver on its buttons, as it sets a
     // housing's sockets, and the steps are its own:
     //
-    //   a device     LogicReader.InteractWith -> Logicable.GetNextReadable(..., isForward:
+    //   a device LogicReader.InteractWith -> Logicable.GetNextReadable(..., isForward:
     //                interaction.AltKey) -> _GetNext without allowNull: a plain press steps to
     //                the next building on the cable in name order and wraps, the modifier
     //                steps back and wraps, and neither ever gives none; from none the plain
@@ -27,10 +27,10 @@ namespace Mod5AutomationIc10
     // rows with a long list also have Pick, a list to choose from with a filter. A device row
     // also has Link and Clear (none, which Stationeers' unit buttons cannot give).
     // The PID controller's numbers are typed. The rows are made for the unit shown, from its
-    // kind, and the device rows from its pins (Ic10Links.For), so the link tool and the panel
+    // kind, and the device rows from its pins, so the link tool and the panel
     // agree on names and colours.
     //
-    // Registered as the housing's screen is (Ic10HousingSideScreen). Typing takes the keyboard
+    // Registered as the housing's screen is. Typing takes the keyboard
     // the way vanilla's TreeFilterableSideScreen search does: isEditing while a field has the
     // caret.
     public sealed class Ic10UnitSideScreen : SideScreenContent
@@ -53,7 +53,7 @@ namespace Mod5AutomationIc10
         private readonly List<KeyValuePair<KInputTextField, Func<double>>> numbers = new List<KeyValuePair<KInputTextField, Func<double>>>();
         private readonly List<KeyValuePair<string, GameObject>> listItems = new List<KeyValuePair<string, GameObject>>();
 
-        // The unit shown, and a row's text by its name, for tests.
+        // The unit shown, and a row's text by its name, for the self-test.
         public Ic10UnitBuilding Target
         {
             get { return target; }
@@ -626,7 +626,7 @@ namespace Mod5AutomationIc10
             {
                 if (element != null && !element.disabled)
                 {
-                    list.Add(new KeyValuePair<string, int>(STRINGS.UI.StripLinkFormatting(element.name) + "  (" + element.id + ")", Ic10Math.Hash(element.id.ToString())));
+                    list.Add(new KeyValuePair<string, int>(STRINGS.UI.StripLinkFormatting(element.name) + "  (" + Ic10ElementNames.NameOf(element) + ")", Ic10ElementNames.HashOf(element)));
                 }
             }
             list.Sort((x, y) => string.Compare(x.Key, y.Key, StringComparison.CurrentCulture));
@@ -702,7 +702,8 @@ namespace Mod5AutomationIc10
             }
         }
 
-        // Picks the listed option whose name is given, as a click on it does: for tests.
+        // Picks the listed option whose name is given, as a click on it does: for the
+        // self-test.
         public bool PickListed(string name)
         {
             foreach (KeyValuePair<string, GameObject> item in listItems)
@@ -765,50 +766,14 @@ namespace Mod5AutomationIc10
         // Registration.
         // ---------------------------------------------------------------------------------
 
-        private static Ic10UnitSideScreen prefab;
+        // Registered through OniFramework.SideScreens, which
+        // makes the inactive DontDestroyOnLoad prefab and adds it to each DetailsScreen's list;
+        // was a DetailsScreen.OnPrefabInit postfix here and in the other two side screens.
+        public static bool Registered => OniFramework.SideScreens.IsRegistered<Ic10UnitSideScreen>();
 
-        public static bool Registered { get; private set; }
-
-        [HarmonyPatch(typeof(DetailsScreen), "OnPrefabInit")]
-        public static class Install
+        internal static void Hook()
         {
-            public static void Postfix(DetailsScreen __instance)
-            {
-                try
-                {
-                    if (prefab == null)
-                    {
-                        GameObject go = new GameObject("Ic10UnitSideScreen", typeof(RectTransform));
-                        go.SetActive(false);
-                        UnityEngine.Object.DontDestroyOnLoad(go);
-                        prefab = go.AddComponent<Ic10UnitSideScreen>();
-                        prefab.ContentContainer = go;
-                    }
-                    List<DetailsScreen.SideScreenRef> screens =
-                        AccessTools.Field(typeof(DetailsScreen), "sideScreens")?.GetValue(__instance) as List<DetailsScreen.SideScreenRef>;
-                    if (screens == null)
-                    {
-                        Mod5Log.Warn("unit side screen: DetailsScreen.sideScreens is not a List<SideScreenRef>; logic units cannot be set up");
-                        return;
-                    }
-                    if (screens.Exists(s => s != null && s.screenPrefab is Ic10UnitSideScreen))
-                    {
-                        return;
-                    }
-                    screens.Add(new DetailsScreen.SideScreenRef
-                    {
-                        name = "Ic10UnitSideScreen",
-                        screenPrefab = prefab,
-                        offset = Vector2.zero,
-                        tab = DetailsScreen.SidescreenTabTypes.Config,
-                    });
-                    Registered = true;
-                }
-                catch (Exception e)
-                {
-                    Mod5Log.Warn("unit side screen could not register: " + e.Message + "; logic units cannot be set up");
-                }
-            }
+            OniFramework.SideScreens.Register<Ic10UnitSideScreen>("Ic10UnitSideScreen");
         }
     }
 }

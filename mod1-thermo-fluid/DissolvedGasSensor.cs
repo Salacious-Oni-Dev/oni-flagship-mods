@@ -62,14 +62,10 @@ namespace Mod1ThermoFluid
 
             def.Overheatable = false;
             def.Floodable = false;
-            // NOT entombable, like every vanilla sensor that is AlwaysOperational
-            // (LogicDiseaseSensorConfig, LogicPressureSensorGasConfig, LogicTemperatureSensorConfig
-            // all set both). The two cannot be combined: Entombable adds Structure
-            //, which [MyCmpReq]s Operational, while
-            // AlwaysOperational destroys Operational (GeneratedBuildings.InitializeLogicPorts ->
-            // MakeBuildingAlwaysOperationalImpl). Set to true, this
-            // sensor logged "requires a component of type Operational as requested by Structure!"
-            // on every spawn.
+            // Keep this sensor non-entombable, like vanilla sensors that use AlwaysOperational.
+            // Entombable adds Structure, which requires Operational, while AlwaysOperational
+            // removes Operational during GeneratedBuildings.InitializeLogicPorts. Combining them
+            // produces a missing-component error on spawn.
             def.Entombable = false;
             def.ViewMode = OverlayModes.Logic.ID;
             def.AudioCategory = "Metal";

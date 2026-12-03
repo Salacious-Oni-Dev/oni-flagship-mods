@@ -1,0 +1,18 @@
+# Mod3: frozen iron-oxide plains (replaces rust/RustFrozen).
+# No life tags, features or POI templates: new life comes by Mod 4 trade.
+biomeNoise: noise/subworldRust
+temperatureRange: VeryCold
+density:
+  min: 10
+  max: 15
+avoidRadius: 20.0
+minChildCount: 4
+sampleBehaviour: PoissonDisk
+biomes:
+  - name: biomes/Mars/OxideFrozen
+    weight: 1
+tags:
+  - IgnoreCaveOverride
+  - MarsOxideFrozen
+borderOverride: marsBasalt
+zoneType: Rust

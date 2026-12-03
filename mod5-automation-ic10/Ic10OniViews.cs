@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Mod5AutomationIc10
 {
-    // Fills the adapter's view (Ic10/Ic10OniBuilding.cs) from a building's real components:
+    // Fills the adapter's view from a building's real components:
     // one line per thing a vanilla component can answer, left null when the building has no
     // such component. What a logic type means is decided in the adapter, where the offline
     // tests reach it; nothing here decides anything.
@@ -67,7 +67,7 @@ namespace Mod5AutomationIc10
         // whenever it runs (EnergyGenerator.EnergySim200ms); a solar panel and a steam
         // turbine make what the light or the steam gives, and keep that figure themselves
         // (CurrentWattage, the 3 s average their own status line shows); a transformer
-        // passes its output cap at most (Ic10TransformerCap). ElectrobankDischarger also makes less than its rating when
+        // passes its output cap at most. ElectrobankDischarger also makes less than its rating when
         // its cells run low and keeps no figure; it still reads its rating.
         internal static double WattsMadeNow(Generator generator)
         {
@@ -114,6 +114,8 @@ namespace Mod5AutomationIc10
             KPrefabID id = go.GetComponent<KPrefabID>();
             Ic10OniBuildingView view = new Ic10OniBuildingView();
             view.PrefabId = id.PrefabTag.Name;
+            if (OniFramework.PrefabAliases.TryGetBase(view.PrefabId, out string baseId))
+                view.BasePrefabId = baseId;
             view.InstanceId = id.InstanceID;
             view.DisplayName = () => go.GetProperName();
 
@@ -480,7 +482,8 @@ namespace Mod5AutomationIc10
             Door door = go.GetComponent<Door>();
             if (door != null)
             {
-                view.DoorIsOpen = () => door.IsOpen();
+                view.DoorIsOpen = () => DoorUnsealed(door);
+                view.DoorOccupied = () => DoorOccupied(door);
                 view.GetDoorState = () => DoorState(door);
                 // A sealed door (the ruins' security doors) is opened by a duplicant's unseal
                 // errand, which its own state machine runs. Writing its control state would
@@ -730,6 +733,82 @@ namespace Mod5AutomationIc10
             }
         }
 
+        // OpenNow: true until the door holds gas back. Door.IsOpen alone is false already in
+        // the closing state (Door), while the cells stay open until closed.Enter
+        // runs SetWorldState and the next sim step makes them solid (Door.SetSimState,
+        // Door.SetPassableState through Game.SetDupePassableSolid). An airlock board that
+        // waited on IsOpen alone pumped the chamber while it still joined the cabin.
+        // So a door that displaces gas reads open until every placement cell is solid. An
+        // opening door reads open too, though its cells stay solid until open.Enter: the
+        // opening state has no way back (Door, only OnAnimQueueComplete(open)), so it
+        // will unseal whatever is written to it now. Until it read sealed, and a board
+        // that had just opened its inner door, shut it again on a press and saw OpenNow 0 started
+        // the drain while the door swung open. Opening and
+        // closing both carry GameTags.Transition (Door,150). the corresponding WaitDoorClose in Stationeers
+        // waits the same way for the door to stop moving (IsDeviceActive, AirlockControlBase).
+        // An Internal door never holds gas back; it keeps IsOpen, as before.
+        private static bool DoorUnsealed(Door door)
+        {
+            if (door.IsOpen())
+            {
+                return true;
+            }
+            if (door.doorType == Door.DoorType.Internal)
+            {
+                return false;
+            }
+            KPrefabID prefab = door.GetComponent<KPrefabID>();
+            if (prefab != null && prefab.HasTag(GameTags.Transition))
+            {
+                return true;
+            }
+            Building building = door.GetComponent<Building>();
+            if (building == null)
+            {
+                return false;
+            }
+            int[] cells = building.PlacementCells;
+            for (int i = 0; i < cells.Length; i++)
+            {
+                if (!Grid.IsSolidCell(cells[i]))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // A door is occupied when a Mover stands in its cells: the test Door.Controller's own
+        // RefreshIsBlocked (Door) uses to hold a closing door open. openCount is not
+        // occupancy: a duplicant waiting beside the door to pass holds it (DoorTransitionLayer
+        // BeginTransition:37-70) while still in its own cell. Counting it left the exterior
+        // door unlocked with the crew waiting in the chamber to go out, so the drain waited at
+        // DepressurizeCloseDoors forever while their suits ran dry.
+        // A duplicant passing through the door is occupancy too, before it reaches the Mover
+        // slot: a hatch Teleport into the door cell is registered at its start cell until the
+        // step ends, and the board Locked the door over one.
+        private static bool DoorOccupied(Door door)
+        {
+            Ic10DoorLogic logic = door.GetComponent<Ic10DoorLogic>();
+            if (logic != null && logic.InPassage())
+            {
+                return true;
+            }
+            Building building = door.GetComponent<Building>();
+            if (building == null)
+            {
+                return false;
+            }
+            foreach (int cell in building.PlacementCells)
+            {
+                if (Grid.Objects[cell, (int)ObjectLayer.Mover] != null)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // Door.RequestedState is NumStates until the door has spawned and settled it to the
         // current state; the two agree whenever nothing is pending.
         private static Ic10OniDoorState DoorState(Door door)
@@ -888,7 +967,7 @@ namespace Mod5AutomationIc10
                 int hash;
                 if (!ElementHashes.TryGetValue(element.ElementID, out hash))
                 {
-                    hash = Ic10Math.Hash(element.ElementID.ToString());
+                    hash = Ic10ElementNames.HashOf(element.ElementID);
                     ElementHashes[element.ElementID] = hash;
                 }
                 return hash;

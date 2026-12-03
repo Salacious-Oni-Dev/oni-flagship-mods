@@ -34,7 +34,7 @@ namespace Ic10
 
         public const int ModeCount = 17;
 
-        // Color: Stationeers' ColorType, Blue 0 to Purple 11 (Ic10StationeersTables.ColorType).
+        // Color: the corresponding ColorType in Stationeers, Blue 0 to Purple 11.
         // A new display draws green, the colour its text always had. The shades are ours, bright
         // enough to read on the panel: Stationeers' own swatches (GameManager.CustomColors) are
         // asset data not yet read. Black is near-black, as unreadable as there.

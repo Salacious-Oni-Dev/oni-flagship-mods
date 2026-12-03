@@ -1,0 +1,13 @@
+# Mars subworlds use the marsBasalt border: basalt and obsidian instead of the default hardToDig
+# Katairite (Abyssalite).
+#
+# The game merges worldgen/borders.yaml from every file source. ComposableDictionary.Add rejects
+# duplicate keys, so this file declares only marsBasalt. Repeating the vanilla border keys prevents
+# world generation with a duplicate-key error.
+remove: []
+add:
+  marsBasalt:
+    - element: IgneousRock
+      weight: 3
+    - element: Obsidian
+      weight: 1

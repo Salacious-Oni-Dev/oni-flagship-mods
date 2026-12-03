@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Mod1ThermoFluid
 {
     /// <summary>
-    /// GERMS RIDE WITH THE MASS in Mod 1's two tank stores Before this, <see cref="LiquidMixtureTankComponent"/> and
+    /// Germs move with the mass in Mod 1's two tank stores. Previously, <see cref="LiquidMixtureTankComponent"/> and
     /// <see cref="GasMixtureTankComponent"/> held element, mass and one temperature and nothing else,
     /// so every germ that entered a Liquid or Gas Reservoir was deleted: the intake dropped
     /// RemoveElement's disease fields and every outfall added `0, 0`. A vanilla reservoir keeps them

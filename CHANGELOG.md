@@ -3,6 +3,83 @@
 Notable changes to this repository, newest first. All SDK repositories share one version
 number per release; see [Compatibility](https://github.com/Salacious-Oni-Dev/oni-sdk-docs/blob/main/guides/compatibility.md).
 
+## 0.1.0-beta.1
+
+*Oxygen Not Included: now with actual reasons for the oxygen to be not included.*
+
+Targets U60, build 764025, Spaced Out. Mods 1, 2, 3, 4, 5 and 6, Real Water and
+Backwards Physics all declare framework API level 0.3.
+
+- Mod 1, Physical Thermodynamics + Fluid Dynamics:
+  - New gas and liquid pipe pressure sensors switch automation at a chosen network pressure;
+    the liquid sensor reads headspace pressure.
+  - Active Vents can draw in and release gas in open planetary air, using stock pump and vent
+    behavior until the room is sealed from the sky. Their power draw scales with throughput.
+  - World hover text shows Mod 1's readout by default; hold Shift to also see the base game's
+    text. An option restores the base game's text without holding Shift.
+- Mod 2, Matter / Environmental Physics:
+  - Duplicants need drinking water. Water Coolers, Wash Basins and Sinks provide drinks;
+    polluted water carries germs, and prolonged dehydration can kill.
+  - The Sabatier Reactor turns carbon dioxide and hydrogen into methane and steam. It needs
+    power to start cold and releases the reaction's heat in its products.
+  - More chemistry elements and reactions, including sulfur burning into sulfur dioxide and
+    hydrogen burning in chlorine into hydrogen chloride.
+  - Unsuited duplicants standing in helium speak at a higher pitch.
+- Mod 3, Dynamic Planet (new):
+  - ASTRONAUT mode starts a new colony on Mars, with thin carbon dioxide air, a moving sun,
+    daytime heating and nighttime cooling.
+  - A lander crashes into the surface and leaves the crew in a sealed cabin with suits, an
+    airlock, a scrubber, oxygen and power for the first cycles. With Mod 5, its airlock and
+    scrubber run on programs the player can inspect and change.
+  - Guided first steps lead to a first hab and oxygen production. The CO2 Splitter turns
+    piped carbon dioxide into oxygen and solid carbon.
+  - No Printing Pod or bionic starting crew; two buried cryo pods hold additional humans.
+    Repairing, fueling and flying the lander home to Earth is the colony's goal.
+  - Known limits: Mars requires a new game. Beta 1 covers the landing only: the hab stage
+    after it is unfinished and may break. Some tutorial and achievement text still assumes a
+    Printing Pod.
+- Mod 4, Planetary Logistics (new):
+  - The Supply Depot appears on the Mars cluster map. Colony-built rockets barter liquid
+    carbon dioxide for water, Sleet Wheat seeds, Hatch eggs and ethanol; bionic duplicants
+    are available with The Bionic Booster Pack.
+  - Choose a trade in the rocket's starmap side panel. It happens on arrival, and the same
+    craft carries the goods home. The choice locks during flight; stock and trips are saved.
+  - Known limits: requires Mod 3. There is one partner, with fixed prices and stock that
+    remain unbalanced. Only colony-built rockets trade; the lander needs repair before flight.
+- Mod 5, Automation / IC10:
+  - A Console accepts Airlock and Advanced Airlock circuitboards, installed by a duplicant,
+    to control linked doors, vents, sensors and lights.
+  - IC Housings use a manufactured chip as a construction material. Deconstruction returns
+    the chip; the program belongs to the housing.
+  - A door's OpenNow reading stays true while it is closing and until its cells seal against
+    gas, so airlock control can wait for the seal.
+- Mod 6, Rocket Interiors (new):
+  - Walk between the Mars lander's decks through Rocket Hatches. Reach the nose and tank
+    compartments from the cabin and inspect the fuel and oxidiser actually stored there.
+  - Known limits: requires Mod 3. The lander has a fixed layout; other craft retain stock
+    interiors, and arbitrary third-party modules do not gain decks. Hatches need clear routes
+    and suitable pressure conditions. The rocket interior will be different in the Beta 2
+    release.
+- Real Water (new):
+  - Pools, U-tubes and siphons share water levels, with nearly incompressible water and
+    pressure from depth. Gas pressure above connected pools can shift their relative heights.
+  - Both effects start enabled. Alt+Shift+W toggles hydrostatics; Alt+Shift+A toggles gas
+    pressure on water. Choices are saved with the colony.
+  - Known limits: requires the SDK's custom simulation library. Walls can break under pressure.
+    Siphons need a continuous liquid column, with roughly 10.3 m of lift near atmospheric
+    pressure. Mod 1 controls the same hydrostatics setting; the last setting applies.
+    Inverted gravity in Backwards Physics suspends hydrostatics.
+- Backwards Physics (new):
+  - Three independent switches invert gravity for falling elements (Alt+Shift+G), reverse
+    cell-to-cell heat conduction (Alt+Shift+H), and reverse melting and boiling transitions
+    (Alt+Shift+P). They start off and are saved with the colony.
+  - Heat reversal conserves energy; normal conduction resumes beyond about 50 K of separation.
+  - Known limits: requires the SDK's custom simulation library. Duplicants, critters and debris
+    still fall down, and buildings need normal support. Falling droplets finish their current
+    fall. Building, pipe and debris heat exchange stays normal. Elements with only one phase
+    transition do not change phase under reversal; gas mixtures keep their condensation rules.
+    Inverted gravity suspends Real Water and Mod 1 hydrostatics.
+
 ## 0.1.0-alpha.2 (2026-10-12)
 
 *Oxygen Not Included: now with actual reasons for the oxygen to be not included.*

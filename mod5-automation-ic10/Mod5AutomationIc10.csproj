@@ -2,12 +2,10 @@
   <PropertyGroup>
     <RootNamespace>Mod5AutomationIc10</RootNamespace>
     <AssemblyName>Mod5AutomationIc10</AssemblyName>
-    <Version>0.2.1</Version>
+    <Version>0.1.0-beta.1</Version>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Explicit list, not globbing (EnableDefaultCompileItems is false in
-         Directory.Build.props). A new .cs file silently does not build until it is added
-         here. The sources under Ic10/ and tests/ are other projects and are not listed. -->
+    <!-- Compile the source files listed below. Default source globbing is disabled, so add each new .cs file explicitly. Sources belonging to separate projects remain in those projects. -->
     <Compile Include="Mod.cs" />
     <Compile Include="Mod5Log.cs" />
     <Compile Include="Ic10OniViews.cs" />
@@ -15,6 +13,10 @@
     <Compile Include="Ic10OniAtmospheres.cs" />
     <Compile Include="Ic10Devices.cs" />
     <Compile Include="Ic10HousingBuilding.cs" />
+    <Compile Include="Ic10Console.cs" />
+    <Compile Include="Ic10ConsoleSideScreen.cs" />
+    <Compile Include="Ic10Electronics.cs" />
+    <Compile Include="Ic10ElementNames.cs" />
     <Compile Include="Ic10DataCable.cs" />
     <Compile Include="Ic10DataOverlay.cs" />
     <Compile Include="Ic10LegacyWire.cs" />
@@ -48,7 +50,7 @@
          The project builds net48 and net8.0; this reference takes net48. -->
     <ProjectReference Include="Ic10\Ic10.csproj" />
   </ItemGroup>
-  <!-- The IC Display draws its number with TextMeshPro's world-space text (Ic10Bricks.cs).
+  <!-- The IC Display draws its number with TextMeshPro's world-space text.
        The game ships the assembly; compiled against, never copied. -->
   <ItemGroup>
     <Reference Include="Unity.TextMeshPro">

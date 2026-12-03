@@ -14,7 +14,7 @@ namespace Mod1ThermoFluid
     /// Spawned once from a Harmony postfix on Game.OnSpawn (Patches.cs), not tied to any
     /// vanilla UI object -- kept standalone even after HoverPatch.cs started patching Klei's
     /// own tooltip (HoverTextDrawer.EndDrawing), since this overlay works in any screen state
-    /// the vanilla tooltip doesn't (e.g. it never gets suppressed by ShowHoverUI()).
+    /// the vanilla tooltip doesn't (e.g. it never gets suppressed by ShowHoverUI).
     ///
     /// Shows the FULL composition (GasMixtureFacade.TryGetComposition), not just the dominant
     /// species -- the only way to actually see two species sharing one cell, which is the
@@ -30,7 +30,7 @@ namespace Mod1ThermoFluid
 
         // Compressor/tank mechanic (Compressor.cs): the Reservoir's storage is its own isolated
         // managed state, not per-cell gas-mixture data --
-        // shown separately here rather than forced into the GasComponent[] shape above.
+        // shown separately here rather than forced into the GasComponent shape above.
         private KeyValuePair<int, float>[] tankComposition = System.Array.Empty<KeyValuePair<int, float>>();
         private float tankPressurePa;
         private bool tankHasPressure;
@@ -90,14 +90,11 @@ namespace Mod1ThermoFluid
         // overlapping the vanilla tooltip, wherever that ends up drawing.
         private const float PanelX = 16f;
 
-        // Not a constant any more: DemoNarrator.cs draws a full-width title banner across the top
-        // of the screen during a harness run, and this panel's old fixed 16 px would sit under it.
-        // Pushed clear of the banner only while narration is actually up, so an ordinary session
-        // still gets the panel in the corner where it has always been.
-        private static float PanelY
-        {
-            get { return DemoNarrator.IsActive ? 210f : 16f; }
-        }
+        // While DemoNarrator.cs narrates, this panel is not drawn at all (see OnGUI). It used to be
+        // pushed down to 210 px to clear the narration banner, which put it over the narrator's
+        // legend; the narrator's pinned hover card
+        // already shows the same contents next to the subject.
+        private const float PanelY = 16f;
         private const float PanelWidth = 260f;
         private const float LineHeight = 18f;
 
@@ -123,6 +120,10 @@ namespace Mod1ThermoFluid
 
         private void OnGUI()
         {
+            if (DemoNarrator.IsActive)
+            {
+                return;
+            }
             float nextY = PanelY;
 
             if (isTank && tankComposition.Length > 0)

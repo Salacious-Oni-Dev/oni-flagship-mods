@@ -10,7 +10,7 @@ namespace Mod2MatterEnvironment
     /// (<see cref="CombustionFuels"/>), so what is collected then can be burned.
     ///
     /// WHAT IT IS, physically: amorphous carbon, a fine powder. Molar mass and specific heat are
-    /// carbon's (12.011 g/mol, 0.71 J/(g K), graphite's). Thermal conductivity is a CHOICE: a loose
+    /// carbon's (12.011 g/mol, 0.71 J/(g K), graphite's). Thermal conductivity is an approximation: a loose
     /// powder conducts far less than solid carbon, so 0.2 W/(m K), between ONI's Sand-like debris
     /// and an insulator. Its melt is Klei's own carbon melt -- Refined Carbon goes to Molten
     /// Carbon at 4600 K, and so does this -- and Molten Carbon freezes back to Refined Carbon, so

@@ -8,9 +8,9 @@ namespace Mod2MatterEnvironment
     /// <summary>
     /// SUGAR AND ALCOHOL CARRIED BY WATER. Two cell properties, kilograms per cell,
     /// both <see cref="CellPropertyTransport.FollowsLiquidMass"/> and both mixing: <c>sugar</c> and
-    /// <c>ethanol</c> under this mod's owner prefix (<c>mod2matterenvironment.sugar</c>,
+    /// <c>ethanol</c> under this mod's prefix (<c>mod2matterenvironment.sugar</c>,
     /// <c>mod2matterenvironment.ethanol</c> -- the prefix is the one
-    /// <see cref="FrameworkVersion.Require(int, int, string, out ExtOwner)"/> mints from the mod's
+    /// <see cref="FrameworkVersion.Require"/> mints from the mod's
     /// name, and it is a permanent key in every save that holds the property). A water cell carrying
     /// them is a mash or a wash; it is still Water, exactly as carbonated water is still Water.
     ///
@@ -48,7 +48,7 @@ namespace Mod2MatterEnvironment
         private static ExtOwner owner;
         private static bool installed;
 
-        /// <summary>Full property names, <c>owner.leaf</c>; null until <see cref="Install"/>.</summary>
+        /// <summary>Full property names, <c>.leaf</c>; null until <see cref="Install"/>.</summary>
         internal static string SugarName { get; private set; }
         internal static string EthanolName { get; private set; }
 

@@ -10,7 +10,7 @@ namespace Mod2MatterEnvironment
     /// <summary>
     /// One standard duplicant's grime, once a second: what is adding to it, what it is made of,
     /// which morale band it puts them in, how much it slows them, the funk they give off, and
-    /// what they smell. See <see cref="Grime"/> for the numbers.
+    /// what they smell. See <see cref="Grime"/> for the numbers and rationale.
     ///
     /// Only the ledger is saved here; the grime itself is the AmountInstance's. On a save loaded
     /// without this mod the component is skipped whole (SaveLoadRoot finds no component of the

@@ -1,0 +1,23 @@
+# Mod3: the near-start water as an ice deposit (replaces sandstone/SandstoneMiniWater).
+# No life tags, features or POI templates: new life comes by Mod 4 trade.
+biomeNoise: noise/subworldFrozen
+temperatureRange: VeryCold
+# LAYOUT KEYS (pdWeight, minChildCount, density, avoidRadius, child sampling) are sandstone/SandstoneMiniWater's exactly: the
+# overworld power diagram reads pdWeight, and - left them at the defaults, which let the landing-site cell
+# reach the map top on seed MARS-497557019 ("Starting template overlaps world boundaries").
+density:
+  min: 15
+  max: 30
+avoidRadius: 20
+pdWeight: 0.5
+doAvoidPoints: false
+dontRelaxChildren: true
+sampleBehaviour: PoissonDisk
+biomes:
+  - name: biomes/Mars/Permafrost
+    weight: 1
+tags:
+  - IgnoreCaveOverride
+  - MarsPermafrost
+borderOverride: marsBasalt
+zoneType: FrozenWastes

@@ -9,7 +9,7 @@ namespace Mod5AutomationIc10
 {
     // Mod 5's logic bricks: Stationeers' logic memory, dial, switch, button and display as
     // ONI buildings. Each keeps one number. What a chip may read and write of it is decided in
-    // the adapter (Ic10/Ic10OniBuilding.cs, MapBrick), where the offline tests reach it;
+    // the adapter, where the offline tests reach it;
     // this file holds the number, saves it, and gives the player a way to change it.
     //
     // ART: every brick ships placeholder art of its own (Anim below).
@@ -354,7 +354,7 @@ namespace Mod5AutomationIc10
             get { return Ic10OniBrickKind.Display; }
         }
 
-        // The text it would show when lit.
+        // The text it would show when lit. Read by the self-test.
         public string Text
         {
             get { return Ic10Display.Format(setting, mode); }
@@ -383,7 +383,7 @@ namespace Mod5AutomationIc10
             }
         }
 
-        // The text on the label, or null without one.
+        // The text on the label, or null without one. Read by the self-test.
         public string LabelText
         {
             get { return label != null ? label.text : null; }

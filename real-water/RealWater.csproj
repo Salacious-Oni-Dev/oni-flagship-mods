@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RealWater</RootNamespace>
+    <AssemblyName>RealWater</AssemblyName>
+    <Version>0.1.0-beta.1</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Mod.cs" />
+    <Compile Include="RealWater.cs" />
+    <None Include="mod.yaml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="mod_info.yaml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The real physics kernel, through the API. Private=false: compile against OniFramework,
+         don't copy it into this mod's own folder. See Mod1ThermoFluid.csproj's comment on the
+         same reference for why. -->
+    <ProjectReference Include="$(OniFrameworkDir)OniFramework/OniFramework.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+  </ItemGroup>
+</Project>

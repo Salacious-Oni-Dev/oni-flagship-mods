@@ -16,18 +16,18 @@ namespace Mod5AutomationIc10
     // pin is chosen: Stationeers steps through a list one press at a time and ONI's placeholder
     // picker was a list of names, both of which leave the player matching names to buildings.
     //
-    //   Ic10LinkTool   a tool in ONI's own tool system (InterfaceTool, as MoveToLocationTool):
-    //                  "Link" beside a pin in either editor hides the editor, turns the data
-    //                  overlay on (which lights the cable's devices) and waits for a click on a
-    //                  building. A building on the cable becomes that pin; anything else is
-    //                  refused with the game's "Negative" sound. Right-click or Escape cancels
-    //                  (ToolMenu returns any non-default tool to SelectTool). The editor comes
-    //                  back either way.
-    //   Ic10LinkLines  a line from a chip to every building its pins point at, labelled with
-    //                  the pin, while the chip's editor is open, while the link tool is out, or
-    //                  in the data overlay while the chip is selected. Hovering any building in
-    //                  the data overlay draws the lines of every chip pointing at it, so "who
-    //                  writes this pump" has an answer on screen.
+    // Ic10LinkTool a tool in ONI's own tool system (InterfaceTool, as MoveToLocationTool):
+    // "Link" beside a pin in either editor hides the editor, turns the data
+    // overlay on (which lights the cable's devices) and waits for a click on a
+    // building. A building on the cable becomes that pin; anything else is
+    // refused with the game's "Negative" sound. Right-click or Escape cancels
+    // (ToolMenu returns any non-default tool to SelectTool). The editor comes
+    // back either way.
+    // Ic10LinkLines a line from a chip to every building its pins point at, labelled with
+    // the pin, while the chip's editor is open, while the link tool is out, or
+    // in the data overlay while the chip is selected. Hovering any building in
+    // the data overlay draws the lines of every chip pointing at it, so "who
+    // writes this pump" has an answer on screen.
     //
     // The choice is still limited to the cable's buildings, as the list was; nothing about
     // what a pin may reach changes. PLACEHOLDER DRAWING: the lines and labels are
@@ -85,6 +85,26 @@ namespace Mod5AutomationIc10
                     Add(slots, "d" + i + (string.IsNullOrEmpty(label) ? string.Empty : " " + label),
                         housing.GetSocket(i), false, v => housing.SetSocket(socket, v));
                 }
+                return slots;
+            }
+            // A console: one pin per linked device, named by its role, then an empty one the
+            // link tool fills with a new link (Ic10ConsoleSideScreen, "Link in world").
+            Ic10ConsoleBuilding console = go.GetComponent<Ic10ConsoleBuilding>();
+            if (console != null)
+            {
+                foreach (int linked in console.LinkedIds)
+                {
+                    int was = linked;
+                    Add(slots, console.RoleOf(linked).ToString(), linked, false, v =>
+                    {
+                        if (v != was)
+                        {
+                            console.Unlink(was);
+                            console.Link(v);
+                        }
+                    });
+                }
+                Add(slots, "new device", 0, false, v => console.Link(v));
                 return slots;
             }
             Ic10UnitBuilding building = go.GetComponent<Ic10UnitBuilding>();
@@ -155,6 +175,11 @@ namespace Mod5AutomationIc10
             if (housing != null)
             {
                 return housing.SocketCandidates();
+            }
+            Ic10ConsoleBuilding console = chip != null ? chip.GetComponent<Ic10ConsoleBuilding>() : null;
+            if (console != null)
+            {
+                return console.Candidates();
             }
             Ic10UnitBuilding unit = chip != null ? chip.GetComponent<Ic10UnitBuilding>() : null;
             return unit != null ? unit.Candidates(slot.UnitsOnly) : new List<KPrefabID>();
@@ -293,7 +318,7 @@ namespace Mod5AutomationIc10
             }
         }
 
-        // The click without the mouse, for tests: links the building on the cable at
+        // The click without the mouse, for the self-test: links the building on the cable at
         // `cell` to the pin and says whether there was one.
         public bool TryLinkAt(int cell)
         {

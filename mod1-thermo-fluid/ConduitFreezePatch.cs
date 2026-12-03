@@ -12,7 +12,7 @@ namespace Mod1ThermoFluid
     /// `contents.mass > MaxMass * 0.1f` -- a RELATIVE floor. With vanilla's 1 kg gas cap that is
     /// 0.1 kg/tile. Raising the cap to 8 kg silently raised the floor to 0.8 kg/tile, which made
     /// every lightly-loaded gas pipe in the game immune to freeze and boil damage. Measured, not
-    /// reasoned: FreezePathProbe reported `gate = 0.800 kg/tile ... over-gate=0/12;
+    /// reasoned: FreezePathProbe reported `gate = 0.800 kg/tile... over-gate=0/12;
     /// frozenEvents=0` on a 0.2 kg/tile run sitting at 77.5 K, well below Oxygen's 87.2 K dump
     /// threshold -- vanilla would have fired at the old floor and did not fire at the new one.
     ///
@@ -35,7 +35,7 @@ namespace Mod1ThermoFluid
         /// </summary>
         internal const float VanillaGasTriggerFloorKg = 1f * 0.1f;
 
-        /// <summary>GameHashes.ConduitContentsFrozen, .</summary>
+        /// <summary>GameHashes.ConduitContentsFrozen,.</summary>
         internal const int ConduitContentsFrozen = -700727624;
 
         private static bool Prefix(ConduitFlow __instance, int conduit_idx)
@@ -65,7 +65,7 @@ namespace Mod1ThermoFluid
     [HarmonyPatch(typeof(ConduitFlow), "MeltConduitContents")]
     internal static class ConduitFlow_MeltConduitContents_Floor
     {
-        /// <summary>GameHashes.ConduitContentsBoiling, .</summary>
+        /// <summary>GameHashes.ConduitContentsBoiling,.</summary>
         internal const int ConduitContentsBoiling = -1152799878;
 
         private static bool Prefix(ConduitFlow __instance, int conduit_idx)
@@ -122,7 +122,7 @@ namespace Mod1ThermoFluid
     ///      tick the contents stay cold, which is why holding a pipe at 60 K destroys it outright
     ///      rather than merely emptying it;
     ///   2. `ConduitFlow.EmptyConduit(cell)` -> `DumpPipeContents` ->
-    ///      `SimMessages.AddRemoveSubstance(cell, contents.element, ...)` -- the gas is spat into
+    ///      `SimMessages.AddRemoveSubstance(cell, contents.element,...)` -- the gas is spat into
     ///      the world STILL AS GAS, at its old temperature, with no latent heat accounted for
     ///      anywhere. A pipe of oxygen chilled past its condensation point becomes a puff of cold
     ///      oxygen GAS in the room. That is the "magic" this project exists to remove.
@@ -173,18 +173,20 @@ namespace Mod1ThermoFluid
         private const float FreezeTickSeconds = 0.2f;
 
         /// <summary>
-        /// Stationeers' own 10%-per-tick conversion shape, the same constant and the same
-        /// reasoning as <c>OniFramework.PhaseVessel.PhaseChangeRatePerSecond</c> -- a gradual conversion rather
-        /// than an instant flash. Duplicated rather than shared because the two are independently
-        /// tunable and sharing them would couple a tank's rate to a pipe's.
+        /// Stationeers uses a phase-change fraction of 0.1 per 0.5 s
+        /// tick, 0.2/s compounded to the step. Stationeers has no liquid-to-solid path; freezing
+        /// uses the same rate as boiling and condensation so one rule serves every boundary.
         /// </summary>
-        private const float PhaseChangeRatePerSecond = 0.1f;
+        private const float PhaseChangeRatePerSecond = PhaseVessel.PhaseChangeRatePerSecond;
 
         /// <summary>
-        /// "Don't leave physically meaningless dust behind" floor, same role and value as
-        /// <c>OniFramework.PhaseVessel.PhaseChangeMinRemainderKg</c>.
+        /// Stationeers' small-amount bound (<c>the LowStateChangeQuantityBound operation</c>, 0.1 mol) as
+        /// a mass for the element; replaces the 10 g remainder floor.
         /// </summary>
-        private const float PhaseChangeMinRemainderKg = 0.01f;
+        private static float PhaseLowBoundKg(Element element)
+        {
+            return PhaseVessel.PhaseLowBoundKg(element, PhaseVessel.PhaseChangeLowBoundMoles);
+        }
 
         /// <summary>
         /// `Element.specificHeatCapacity` is in Klei's raw content-data units, J/(g*K), while the
@@ -201,7 +203,7 @@ namespace Mod1ThermoFluid
         /// pipe for holding a condensed phase as well as for pressure
         /// (`AtmosphericsNetwork.EvaluateIncorrectMatterState`). Both branches exist:
         ///
-        ///   - SOLID, every network type: frozen matter above `MinFrozenMolesToDamage()`
+        ///   - SOLID, every network type: frozen matter above `MinFrozenMolesToDamage`
         ///     (`0.05 * Volume` litres, as moles) damages by
         ///     `clamp(log2(frozenMoles / minMoles), 0.5, 10)`.
         ///   - LIQUID, gas networks only: `TotalVolumeLiquids / Volume` above `0.02` damages by
@@ -267,12 +269,17 @@ namespace Mod1ThermoFluid
             }
 
             if (!MaterialPropertyRegistry.TryGetFreezingTemperatureK(element.id,
-                    out float freezingK) || contents.temperature >= freezingK)
+                    out float freezingK))
+            {
+                return true;
+            }
+            if (contents.temperature >= freezingK)
             {
                 // Vanilla thought this was frozen -- it tests the element's flat lowTemp -- but
-                // the registry's own freezing point disagrees. Let vanilla have it rather than
-                // inventing a third answer, same as the gas path does.
-                return true;
+                // the registry's own freezing point says the contents are still liquid. Then
+                // nothing froze, so nothing happens: no damage and no dump, the same answer as
+                // the gas path (Stationeers damages a pipe for pressure, not for temperature).
+                return false;
             }
 
             if (!MaterialPropertyRegistry.TryGetLatentHeatOfFusionJPerKg(element.id,
@@ -284,7 +291,7 @@ namespace Mod1ThermoFluid
             GasMixtureFacade.ComputePhaseChangeStep(contents.mass, contents.temperature,
                 freezingK, latentHeatJPerKg,
                 element.specificHeatCapacity * GramsPerKilogram, FreezeTickSeconds,
-                PhaseChangeRatePerSecond, PhaseChangeMinRemainderKg,
+                PhaseChangeRatePerSecond, PhaseLowBoundKg(element),
                 out float frozenMassKg, out float remainingTemperatureK);
 
             if (frozenMassKg <= 0f)
@@ -362,7 +369,7 @@ namespace Mod1ThermoFluid
         /// Spreads latent heat across a whole conduit network in proportion to heat capacity.
         ///
         /// IN THE FRAMEWORK
-        /// (<see cref="PipeMatterFacade.BillLatentHeatToNetwork(int[], bool, ConduitFlow, float)"/>),
+        /// (<see cref="PipeMatterFacade.BillLatentHeatToNetwork(int, bool, ConduitFlow, float)"/>),
         /// which now carries the full derivation: why the energy goes to the network's shared body
         /// rather than to the condensate or the conduit building, why it is applied as a uniform
         /// delta rather than a uniform temperature, and the sign convention (positive released,
@@ -660,26 +667,39 @@ namespace Mod1ThermoFluid
                     return Decline(true, contents.mass);
                 }
 
-                // Pressure from the public API, so the boundary this uses is the SAME number the
-                // player already sees in the pipe readout and in the condensation warning.
-                if (!PipeNetworkFacade.TryReadNetwork(cell, PipeContentType.Gas,
-                    out PipeNetworkReading state) || state.PressurePa <= 0f)
+                // Use pressure from the public API so phase calculations use the same boundary as
+                // the condensation warning. Condensation compares the gas's own partial pressure,
+                // subject to the minimum liquid-pressure floor at the run's total pressure. This
+                // matches the simulation and PipeMatterFacade.
+                if (!PipeNetworkFacade.TryGetNetworkState(cell, PipeContentType.Gas,
+                    out PipeNetworkState state) || state.PressurePa <= 0f)
                 {
                     return Decline(true, contents.mass);
                 }
 
+                // No curve at all is still vanilla's to handle, as before.
                 if (!GasMixtureFacade.TryGetEvaporationTemperatureClampedK(contents.element,
-                    state.PressurePa, out float boundaryK))
+                    state.PressurePa, out _))
                 {
                     return Decline(true, contents.mass);
+                }
+
+                // A curve, but the run's total is under the floor (no liquid of this gas can
+                // exist there): nothing condenses, so nothing happens, as for a gas above its
+                // dew point below.
+                if (!PipeNetworkFacade.TryGetCondensationBoundaryK(state, contents.element,
+                    out float boundaryK))
+                {
+                    return false;
                 }
 
                 if (contents.temperature >= boundaryK)
                 {
                     // Vanilla thought this was frozen (it tests against the element's flat
-                    // lowTemp) but our own pressure-aware curve says the gas is still gas. Let
-                    // vanilla have it rather than inventing a third answer.
-                    return Decline(true, contents.mass);
+                    // lowTemp) but our own pressure-aware curve says the gas is still gas. Then
+                    // nothing condensed, so nothing happens: no damage and no dump. Handing it to
+                    // vanilla here destroyed every CO2 line on a Martian night.
+                    return false;
                 }
 
                 if (!GasMixtureFacade.TryGetLatentHeatJPerKg(contents.element,
@@ -691,7 +711,7 @@ namespace Mod1ThermoFluid
                 GasMixtureFacade.ComputePhaseChangeStep(contents.mass, contents.temperature,
                     boundaryK, latentHeatJPerKg,
                     element.specificHeatCapacity * GramsPerKilogram, FreezeTickSeconds,
-                    PhaseChangeRatePerSecond, PhaseChangeMinRemainderKg,
+                    PhaseChangeRatePerSecond, PhaseLowBoundKg(element),
                     out float convertedMassKg, out float remainingTemperatureK);
 
                 if (convertedMassKg <= 0f)
@@ -779,7 +799,14 @@ namespace Mod1ThermoFluid
                     }
                 }
 
-                EvaluateMatterStateDamage(state.Cells, gasConduit: true);
+                // NO DAMAGE EVALUATION HERE: the
+                // liquid-in-gas hazard is priced once per tick by PipeStressMonitor's 1 Hz sweep,
+                // as the corresponding AtmosphericsNetwork in Stationeers.OnAtmosphericTick calls
+                // EvaluateIncorrectMatterState once per tick. Evaluating here as well
+                // charged the round-up of:561 (0.2 -> 1 HP) once per CONDENSE EVENT, many times a
+                // second, and burst the f0150 MethanePump middle line far faster than Stationeers
+                // would. The freeze path's own call (OnConduitFrozen, above) is not part of this
+                // and stays.
 
                 Debug.Log(LogPrefix + $"cell {cell}: condensed {convertedMassKg:F4} kg "
                     + $"{element.tag} -> {liquid.tag} at {boundaryK:F1}K "

@@ -13,18 +13,18 @@ namespace Mod5AutomationIc10
     // text to the chip and closes, Cancel throws the typing away. It does not pause the game:
     // its PauseGameToggle has no caller. Here:
     //
-    //   title bar     the housing's name, and a close button
-    //   status        running / switched off / no power / the error, and "edited" when the
-    //                 text is not what the chip runs
-    //   check         what Apply would do: compile, or the first error (Ic10Check)
-    //   code          one multi-line text field held to the same limits as it is typed
-    //                 (Ic10Source.Limit), with a gutter of line numbers from 0
-    //   sockets       what d0..d5 point at, read only: they are set on the side screen
-    //   registers     r0..r15, sp, ra, live
-    //   help          the reference line for the instruction on the caret's line
-    //   Apply         compile and run the text; the window stays open
-    //   Revert        back to what the chip runs
-    //   Close / Esc   close; unapplied typing is thrown away, as Stationeers' Cancel does
+    // title bar the housing's name, and a close button
+    // status running / switched off / no power / the error, and "edited" when the
+    // text is not what the chip runs
+    // check what Apply would do: compile, or the first error 
+    // code one multi-line text field held to the same limits as it is typed,
+    // with a gutter of line numbers from 0
+    // sockets what d0..d5 point at, read only: they are set on the side screen
+    // registers r0..r15, sp, ra, live
+    // help the reference line for the instruction on the caret's line
+    // Apply compile and run the text; the window stays open
+    // Revert back to what the chip runs
+    // Close / Esc close; unapplied typing is thrown away, as Stationeers' Cancel does
     //
     // A KModalScreen, as ONI's own text dialogs are (FileNameDialog): it sits on
     // KScreenManager's stack above every other screen, takes every key binding while it is
@@ -72,7 +72,7 @@ namespace Mod5AutomationIc10
         private float nextRefresh;
         private readonly StringBuilder scratch = new StringBuilder();
 
-        // The editor that is up, for tests; null when none is.
+        // The editor that is up, for the self-test; null when none is.
         public static Ic10Editor Instance
         {
             get { return instance; }

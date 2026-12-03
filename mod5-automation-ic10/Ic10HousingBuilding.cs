@@ -15,16 +15,19 @@ namespace Mod5AutomationIc10
         public const string Id = "Ic10Housing";
 
         // Stationeers' Device.UsedPower defaults to 10 W. Whether the CircuitHousing prefab
-        // overrides it is not known; UNVERIFIED.
+        // overrides it is not known; unverified.
         public const float Watts = 10f;
 
         public override BuildingDef CreateBuildingDef()
         {
             // PLACEHOLDER ART: "off" with the status lamp red, "on" with it lit green and "error"
-            // with it lit orange, as Stationeers' housing lamp does.
+            // with it lit orange.
+            // Built from refined metal and one IC10 chip; deconstructing it
+            // gives the chip back.
             BuildingDef def = BuildingTemplates.CreateBuildingDef(Id, 1, 1,
-                "StructureCircuitHousing_kanim", 30, 30f, TUNING.BUILDINGS.CONSTRUCTION_MASS_KG.TIER0,
-                MATERIALS.REFINED_METALS, 1600f, BuildLocationRule.Anywhere,
+                "StructureCircuitHousing_kanim", 30, 30f,
+                Ic10Electronics.HousingMasses(TUNING.BUILDINGS.CONSTRUCTION_MASS_KG.TIER0[0]),
+                Ic10Electronics.HousingMaterials, 1600f, BuildLocationRule.Anywhere,
                 TUNING.BUILDINGS.DECOR.PENALTY.TIER0, NOISE_POLLUTION.NONE);
 
             def.Overheatable = false;
@@ -71,6 +74,7 @@ namespace Mod5AutomationIc10
         private KBatchedAnimController animController;
         private BuildingEnabledButton enabledButton;
         private EnergyConsumer energyConsumer;
+        private BuildingHP hitPoints;
 
         // The six socket targets as KPrefabID.InstanceIDs, 0 for an empty socket.
         [Serialize]
@@ -161,6 +165,7 @@ namespace Mod5AutomationIc10
             animController = GetComponent<KBatchedAnimController>();
             enabledButton = GetComponent<BuildingEnabledButton>();
             energyConsumer = GetComponent<EnergyConsumer>();
+            hitPoints = GetComponent<BuildingHP>();
             if (sockets == null || sockets.Length != Ic10Housing.SocketCount)
             {
                 sockets = new int[Ic10Housing.SocketCount];
@@ -234,7 +239,10 @@ namespace Mod5AutomationIc10
         private void RefreshInputs()
         {
             housing.On = enabledButton == null || enabledButton.IsEnabled;
-            housing.Powered = energyConsumer == null || energyConsumer.IsPowered;
+            // A broken housing runs nothing, as every broken ONI building stops working
+            // (BuildingHP's Functional flag); `hcf` breaks it (HaltAndCatchFire below).
+            housing.Powered = (energyConsumer == null || energyConsumer.IsPowered)
+                && (hitPoints == null || !hitPoints.IsBroken);
 
             string name = gameObject.GetProperName();
             if (!string.Equals(name, hashedName, System.StringComparison.Ordinal))
@@ -303,6 +311,36 @@ namespace Mod5AutomationIc10
         private IIc10Device FindById(int id)
         {
             return id == housing.ReferenceId ? housing : Ic10Devices.Find(id);
+        }
+
+        // `hcf`. the corresponding CircuitHousing in Stationeers.HaltAndCatchFire
+        // sparks the housing's atmosphere (AtmosphericEventInstance.CloneGlobal(..., spark: true))
+        // and calls Explosion.Explode(50f, position, 1f). Here the spark is the framework's
+        // (Ignition.Spark: the fuel gas in the 3x3 burns if it has an oxidiser beside it, by the
+        // rule of Stationeers' Atmosphere.TryCombust), and the 50 is building damage to the
+        // housing itself, as a wire overload does it, which breaks the 30 hit points: the chip
+        // stops and the housing shows as broken until it is repaired. The damage
+        // goes to the housing ONLY: never to the chip (it is a construction material, and its
+        // IsBurning flag gates nothing and is not saved), never to the buildings or duplicants
+        // around it. Called on every tick
+        // the chip is on the `hcf` line, as Stationeers calls it; the first breaks the housing,
+        // which then runs nothing. Written, NOT RUN.
+        internal const int HcfDamage = 50;
+
+        internal void HaltAndCatchFire()
+        {
+            OniFramework.Ignition.Spark(Grid.PosToCell(this), "Mod5 hcf");
+            if (hitPoints != null && !hitPoints.IsBroken)
+            {
+                gameObject.BoxingTrigger(-794517298, new BuildingHP.DamageSourceInfo
+                {
+                    damage = HcfDamage,
+                    source = Ic10HousingStrings.HcfSource,
+                    popString = Ic10HousingStrings.HcfPop,
+                    takeDamageEffect = SpawnFXHashes.BuildingSpark,
+                    fullDamageEffectName = "spark_damage_kanim",
+                });
+            }
         }
 
         public void SetEnabled(bool value)
@@ -481,9 +519,84 @@ namespace Mod5AutomationIc10
         }
     }
 
+    // What another mod may set on a housing it did not build, through
+    // OniFramework.BuildingSettings: the Mars lander's cabin comes with its
+    // airlock chip wired and programmed, and Mod 3
+    // sets it without referencing this assembly. Links "d0".."d5" fill the sockets as the
+    // socket picker does; "program" is the source text; "programResource" names one of the
+    // programs embedded in this mod, so no copy travels elsewhere.
+    internal static class Ic10HousingSettings
+    {
+        internal const string ProgramKey = "program";
+        internal const string ProgramResourceKey = "programResource";
+
+        internal static void Install()
+        {
+            for (int i = 0; i < Ic10Housing.SocketCount; i++)
+            {
+                int index = i;
+                OniFramework.BuildingSettings.RegisterLink(Ic10HousingConfig.Id, "d" + index, (go, target) =>
+                {
+                    Ic10HousingBuilding housing = go.GetComponent<Ic10HousingBuilding>();
+                    KPrefabID id = target.GetComponent<KPrefabID>();
+                    if (housing == null || id == null)
+                    {
+                        return false;
+                    }
+                    housing.SetSocket(index, id.InstanceID);
+                    return true;
+                });
+            }
+            OniFramework.BuildingSettings.Register(Ic10HousingConfig.Id, ProgramKey, (go, text) =>
+            {
+                Ic10HousingBuilding housing = go.GetComponent<Ic10HousingBuilding>();
+                if (housing == null || text == null)
+                {
+                    return false;
+                }
+                housing.SetSource(text);
+                return true;
+            });
+            OniFramework.BuildingSettings.Register(Ic10HousingConfig.Id, ProgramResourceKey, (go, name) =>
+            {
+                Ic10HousingBuilding housing = go.GetComponent<Ic10HousingBuilding>();
+                string text = EmbeddedProgram(name);
+                if (housing == null || text == null)
+                {
+                    return false;
+                }
+                housing.SetSource(text);
+                return true;
+            });
+        }
+
+        internal static string EmbeddedProgram(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return null;
+            }
+            using (System.IO.Stream stream = typeof(Ic10HousingSettings).Assembly.GetManifestResourceStream(name))
+            {
+                if (stream == null)
+                {
+                    return null;
+                }
+                using (System.IO.StreamReader reader = new System.IO.StreamReader(stream))
+                {
+                    return reader.ReadToEnd();
+                }
+            }
+        }
+    }
+
     // Display strings and the build-menu entry.
     internal static class Ic10HousingStrings
     {
+        // The damage source and pop of `hcf` (Ic10HousingBuilding.HaltAndCatchFire).
+        internal const string HcfSource = "Halt and catch fire";
+        internal const string HcfPop = "Caught fire";
+
         internal static void Install()
         {
             string prefix = "STRINGS.BUILDINGS.PREFABS." + Ic10HousingConfig.Id.ToUpperInvariant() + ".";
@@ -497,7 +610,7 @@ namespace Mod5AutomationIc10
                 + "battery's charge, and writes to them: switch a building on, move a slider, "
                 + "open a door. Needs power.");
 
-            // Unlocked by research (Ic10Research.cs, Multiplexing).
+            // Unlocked by research.
             ModUtil.AddBuildingToPlanScreen(new HashedString("Automation"), Ic10HousingConfig.Id,
                 TUNING.BUILDINGS.PlanSubcategoryName.logicmanager.ToString());
         }

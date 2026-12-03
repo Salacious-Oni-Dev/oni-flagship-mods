@@ -16,16 +16,16 @@ namespace Mod1ThermoFluid
     /// pipes between two chambers only carry working fluid between two vessels held at two
     /// pressures:
     ///
-    ///   EVAPORATION CHAMBER  liquid in, gas out, stands where heat is TAKEN IN.
-    ///     Admits liquid until the vessel is 10 % liquid by volume and bleeds gas out whenever the
-    ///     vessel is above its setting (a back-pressure regulator), so the setting IS the boiling
-    ///     point. Per tick: MoveRegulatedGas(internal -> output, Downstream) then
-    ///     MoveRegulatedLiquidVolume(input -> internal, 0.25 L/tick, 10 %, Upstream).
-    ///   CONDENSATION CHAMBER gas in, liquid out, stands where heat is GIVEN OUT.
-    ///     Pumps gas in until the vessel reaches its setting -- this is the compressor -- takes in
-    ///     any liquid the gas line carried, and drains its own liquid out. Per tick:
-    ///     DrainLiquids(internal -> output, 10 L) then DrainLiquids(input -> internal,
-    ///     min(standing / 2, 10 L)) then MoveRegulatedGas(input -> internal, Upstream).
+    /// EVAPORATION CHAMBER liquid in, gas out, stands where heat is TAKEN IN.
+    /// Admits liquid until the vessel is 10 % liquid by volume and bleeds gas out whenever the
+    /// vessel is above its setting (a back-pressure regulator), so the setting IS the boiling
+    /// point. Per tick: MoveRegulatedGas(internal -> output, Downstream) then
+    /// MoveRegulatedLiquidVolume(input -> internal, 0.25 L/tick, 10 %, Upstream).
+    /// CONDENSATION CHAMBER gas in, liquid out, stands where heat is GIVEN OUT.
+    /// Pumps gas in until the vessel reaches its setting -- this is the compressor -- takes in
+    /// any liquid the gas line carried, and drains its own liquid out. Per tick:
+    /// DrainLiquids(internal -> output, 10 L) then DrainLiquids(input -> internal,
+    /// min(standing / 2, 10 L)) then MoveRegulatedGas(input -> internal, Upstream).
     ///
     /// THE HEAT-EXCHANGER PORT is a gas pipe connection and exchanges ENERGY ONLY, by
     /// <see cref="PipeHeatExchange"/>: 100 W/m^2K x 45 m^2 x both sides' exchange ratio, clamped
@@ -39,18 +39,18 @@ namespace Mod1ThermoFluid
     /// Condensation Valve makes: the cap is the design decision, the cadence is ours.
     ///
     /// TWO DEPARTURES, both from the no-magic-energy rule:
-    ///   * BOTH GAS REGULATORS ARE WORK-LIMITED. Stationeers charges
-    ///     a flat UsedPower and bills no work into the gas. Here the Condensation Chamber moves no
-    ///     more gas per tick than its 50 W can lift isothermally from the line's pressure to the
-    ///     vessel's (<see cref="PipeHeatExchange.MolesAffordable"/>), and the Evaporation
-    ///     Chamber's bleed is priced the same way whenever it pushes into a line at a higher
-    ///     pressure than the vessel (downhill stays free). A free bleed can lift about 3 kg of
-    ///     steam from 9 kPa to about 1.4 MPa in the gas line, roughly 2 MJ of isothermal work
-    ///     against 21.6 kJ drawn, and the line does the condensing. Either chamber can only pump heat at the
-    ///     cost the second law sets, and at a high pressure ratio it slows down on its own.
-    ///   * Both chambers are exempted from <see cref="OniFramework.PowerHeat"/> for that reason:
-    ///     each puts all 50 W into its own vessel as heat, which is the case PowerHeat.Exempt
-    ///     exists for.
+    /// * BOTH GAS REGULATORS ARE WORK-LIMITED. Stationeers charges
+    /// a flat UsedPower and bills no work into the gas. Here the Condensation Chamber moves no
+    /// more gas per tick than its 50 W can lift isothermally from the line's pressure to the
+    /// vessel's (<see cref="PipeHeatExchange.MolesAffordable"/>), and the Evaporation
+    /// Chamber's bleed is priced the same way whenever it pushes into a line at a higher
+    /// pressure than the vessel (downhill stays free). A free bleed can lift about 3 kg of
+    /// steam from 9 kPa to about 1.4 MPa in the gas line, roughly 2 MJ of isothermal work
+    /// against 21.6 kJ drawn, and the line does the condensing. Either chamber can only pump heat at the
+    /// cost the second law sets, and at a high pressure ratio it slows down on its own.
+    /// * Both chambers are exempted from <see cref="OniFramework.PowerHeat"/> for that reason:
+    /// each puts all 50 W into its own vessel as heat, which is the case PowerHeat.Exempt
+    /// exists for.
     ///
     /// THE VESSEL IS THE FRAMEWORK'S <see cref="PhaseVessel"/>, the tank's phase change lifted into
     /// the API -- Stationeers' state-change port on the clamped vapour curve, 10 % per second,

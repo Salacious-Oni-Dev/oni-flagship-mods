@@ -1,7 +1,7 @@
 namespace Ic10
 {
     // A Stationeers door's button mode, as rules with no game in them. The game half
-    // is Ic10DoorLogic (the saved Mode and Setting, and the patch on a duplicant's door.Open()).
+    // is Ic10DoorLogic (the saved Mode and Setting, and the patch on a duplicant's door.Open).
     public static class Ic10DoorButton
     {
         public const int Operate = 0;
@@ -32,7 +32,7 @@ namespace Ic10
             return mode == Logic ? (open ? 1.0 : 0.0) : setting;
         }
 
-        // What a duplicant's door.Open() does. A press is recorded on a shut Logic door only:
+        // What a duplicant's door.Open does. A press is recorded on a shut Logic door only:
         // walking through a door that is already open, or held open by a program, presses
         // nothing, as a Stationeers player walking through an open door presses nothing. The
         // door is kept shut only when it is Logic and in its Auto state. A locked one is never

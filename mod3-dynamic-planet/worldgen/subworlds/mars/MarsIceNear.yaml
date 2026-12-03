@@ -1,0 +1,32 @@
+# WATER ICE GUARANTEED AT RING 2-3.
+#
+# Klei's `subworlds/frozen/CO2Lakes`, unchanged, under its own name. The name is the whole point:
+# a subworld's minCount belongs to its subworldFiles entry, and vanilla CO2Lakes is also allowed at
+# ring 3+, so a minCount on it can be spent out there (WorldLayout.ConvertUnknownCells shuffles the
+# nodes and takes the first that allows it). This copy is allowed ONLY at rings 2-3 (Mars.yaml), so its
+# minCount 1 can land nowhere else. CO2Lakes, not RustFrozen: on the canary (seed 1) a
+# RustFrozen node held 1-24 Snow cells (Rust/Snowy's Snow band is 0.05), a CO2Lakes node 104-197 Ice
+# plus 48-148 Snow.
+biomeNoise: noise/subworldFrozen
+temperatureRange: VeryCold
+minChildCount: 4
+density:
+  min: 10
+  max: 20
+avoidRadius: 20.0
+sampleBehaviour: PoissonDisk
+# Mod3 geology pass: Mars bands, no life tags, no liquid-CO2
+# lakes, no vanilla lab POIs (were biomes/Frozen/Wet + Dry, features CO2Lake x2 + SandGeode, poi/frozen/*).
+biomes:
+  - name: biomes/Mars/Permafrost
+    weight: 1
+  - name: biomes/Mars/DryIce
+    weight: 2
+borderOverride: marsBasalt
+tags:
+  - IgnoreCaveOverride
+  # Names the node in the save: WorldLayout.ApplySubworldToNode (WorldLayout) copies a
+  # subworld's tags onto its node, and that tag set is what WorldDetailSave keeps. CO2Lakes shares the
+  # zone and is also allowed at ring 3, so the zone alone no longer tells the two apart (R-WORLD (c)).
+  - MarsIceNear
+zoneType: FrozenWastes

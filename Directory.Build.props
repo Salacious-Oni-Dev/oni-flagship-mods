@@ -22,11 +22,22 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>
+  <!-- Compile against the game's own corlib. The game's API uses Span (for example a
+       ReadOnlySpan<char> overload of Hash.SDBMLower) bound to the game's mscorlib, and the net48
+       reference mscorlib has no Span. UnityEngine also binds Object and ValueType through
+       netstandard 2.1, hence the explicit reference. -->
+  <PropertyGroup Condition="Exists('$(ModLibDir)mscorlib.dll')">
+    <FrameworkPathOverride>$(ModLibDir)</FrameworkPathOverride>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(ModLibDir)netstandard.dll')">
+    <Reference Include="netstandard"><HintPath>$(ModLibDir)netstandard.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
   <!-- Game and Unity assemblies: reference only, never redistributed. -->
   <ItemGroup>
     <Reference Include="0Harmony"><HintPath>$(ModLibDir)0Harmony.dll</HintPath></Reference>
     <Reference Include="Assembly-CSharp"><HintPath>$(ModLibDir)Assembly-CSharp.dll</HintPath></Reference>
     <Reference Include="Assembly-CSharp-firstpass"><HintPath>$(ModLibDir)Assembly-CSharp-firstpass.dll</HintPath></Reference>
+    <Reference Include="FMODUnity"><HintPath>$(ModLibDir)FMODUnity.dll</HintPath></Reference>
     <Reference Include="UnityEngine"><HintPath>$(ModLibDir)UnityEngine.dll</HintPath></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(ModLibDir)UnityEngine.CoreModule.dll</HintPath></Reference>
     <Reference Include="UnityEngine.InputLegacyModule"><HintPath>$(ModLibDir)UnityEngine.InputLegacyModule.dll</HintPath></Reference>
@@ -39,14 +50,15 @@
     <Reference Include="UnityEngine.UIModule"><HintPath>$(ModLibDir)UnityEngine.UIModule.dll</HintPath></Reference>
   </ItemGroup>
   <ItemGroup>
-    <Reference Update="0Harmony;Assembly-CSharp;Assembly-CSharp-firstpass;UnityEngine;UnityEngine.CoreModule;UnityEngine.InputLegacyModule;UnityEngine.IMGUIModule;UnityEngine.ScreenCaptureModule;UnityEngine.ImageConversionModule;UnityEngine.AssetBundleModule;UnityEngine.TextRenderingModule;UnityEngine.UI;UnityEngine.UIModule">
+    <Reference Update="0Harmony;Assembly-CSharp;Assembly-CSharp-firstpass;FMODUnity;UnityEngine;UnityEngine.CoreModule;UnityEngine.InputLegacyModule;UnityEngine.IMGUIModule;UnityEngine.ScreenCaptureModule;UnityEngine.ImageConversionModule;UnityEngine.AssetBundleModule;UnityEngine.TextRenderingModule;UnityEngine.UI;UnityEngine.UIModule">
       <Private>false</Private>
     </Reference>
   </ItemGroup>
   <!-- OniFramework.Library, the part of the API that does not need the SDK simulation library.
        A direct reference with Private=false keeps the library out of each mod's own folder (it
-       ships as its own mod, and Mono loads one assembly per name). -->
-  <ItemGroup>
+       ships as its own mod, and Mono loads one assembly per name). Ic10, Mod 5's standalone
+       interpreter, references neither part. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Ic10'">
     <ProjectReference Include="$(OniFrameworkDir)OniFramework.Library/OniFramework.Library.csproj">
       <Private>false</Private>
     </ProjectReference>
@@ -56,5 +68,4 @@
     <Error Condition="!Exists('$(ModLibDir)Assembly-CSharp.dll')"
            Text="Game assemblies not found in $(ModLibDir). Set ONI_GAME to the game's install folder (the one containing OxygenNotIncluded_Data) and build again." />
   </Target>
-
 </Project>

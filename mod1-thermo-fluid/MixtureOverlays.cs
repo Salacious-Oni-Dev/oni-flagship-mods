@@ -19,22 +19,22 @@ namespace Mod1ThermoFluid
     /// composition of the cell's whole mass. Folding them together would mean one legend with two
     /// unrelated scales on it.
     ///
-    /// THE COLOUR RULE MATCHES STATIONEERS. Its <c>Atmosphere.GetGasColor()</c> is a
+    /// THE COLOUR RULE MATCHES STATIONEERS. Its <c>Atmosphere.GetGasColor</c> is a
     /// straight fraction-weighted linear blend of per-species colours -- every species' own colour
     /// times its share of the mixture's total quantity, summed -- and
-    /// <c>Atmosphere.GetLiquidColor()</c> immediately above it does exactly the same for a liquid
+    /// <c>Atmosphere.GetLiquidColor</c> immediately above it does exactly the same for a liquid
     /// mixture. That is the whole mechanism, it is proven, and there is no reason to invent a
     /// second one. Two details are deliberate:
     ///
-    ///   * STATIONEERS WEIGHTS BY QUANTITY, WHICH IS MOLES (<c>Quantity.ToFloat()</c> on a
-    ///     <c>GasMixture</c> is mole-valued), not by mass. Our lanes and slots are kilograms, so
-    ///     the blend below divides each by <c>Element.molarMass</c> first. Blending the kilograms
-    ///     directly would be a silent divergence -- carbon dioxide is 2.75x hydrogen's molar mass,
-    ///     so a 50/50 mole mixture of them would paint 73% CO2-coloured.
-    ///   * <c>GetLiquidColor</c> leaves <c>LiquidHydrogen</c> out of its own denominator while
-    ///     still adding its term to the sum, so a mixture containing it can return a colour whose
-    ///     weights do not total 1. That is a bug in the reference and is deliberately NOT
-    ///     reproduced.
+    /// * STATIONEERS WEIGHTS BY QUANTITY, WHICH IS MOLES (<c>Quantity.ToFloat</c> on a
+    /// <c>GasMixture</c> is mole-valued), not by mass. Our lanes and slots are kilograms, so
+    /// the blend below divides each by <c>Element.molarMass</c> first. Blending the kilograms
+    /// directly would be a silent divergence -- carbon dioxide is 2.75x hydrogen's molar mass,
+    /// so a 50/50 mole mixture of them would paint 73% CO2-coloured.
+    /// * <c>GetLiquidColor</c> leaves <c>LiquidHydrogen</c> out of its own denominator while
+    /// still adding its term to the sum, so a mixture containing it can return a colour whose
+    /// weights do not total 1. That is a bug in the reference and is deliberately NOT
+    /// reproduced.
     ///
     /// THE ONE ADDITION ON TOP OF THE REFERENCE: FRACTION
     /// SETS THE HUE, TOTAL CONCENTRATION SETS THE INTENSITY. A Stationeers <c>Atmosphere</c> is
@@ -50,7 +50,7 @@ namespace Mod1ThermoFluid
     /// SimDLL's extension cell properties, and a per-cell read of either takes the sim's worker
     /// barrier (<c>DissolvedGas.Read</c> says so in its own doc comment). A colour function runs
     /// once per visible cell per frame, across Klei's job workers, so a barrier per cell is out
-    /// twice over -- once on cost and once because <c>WaitIdle()</c> is game-thread-only.
+    /// twice over -- once on cost and once because <c>WaitIdle</c> is game-thread-only.
     /// <see cref="MixtureSnapshot"/> subscribes the properties to the per-frame publish
     /// (<c>SimExtCellProperties.Publish</c>) and copies the whole published array once per tick on
     /// the game thread, inside <c>SimExtFrame.Bound</c>. Every read below is then a managed array
@@ -80,19 +80,12 @@ namespace Mod1ThermoFluid
             + "by mole fraction; the strength is the cell's total gas mass.";
 
         /// <summary>
-        /// The concentration a liquid cell has to reach to paint at full strength, in grams of
-        /// dissolved gas per kilogram of liquid.
-        ///
-        /// 10 g/kg, chosen against what the chain actually produces rather than against a round
-        /// number: carbon dioxide's Henry saturation in water is about 1.7 g/kg at one atmosphere
-        /// and 293 K, the carbonation vessel holds its pond at 6 g/kg under four atmospheres
-        ///, and a soda fountain draws at that. A full scale of 10 puts
-        /// ordinary carbonated water at roughly four fifths of the ramp, leaves headroom above it,
-        /// and does not wash out a pond that is merely in contact with air.
-        ///
-        /// Public and settable so a rig or a screenshot demo can rescale it for a vessel that
-        /// works somewhere else on the curve; the legend prints whatever it is set to, so a
-        /// screenshot can never claim a scale it was not taken at.
+        /// Concentration at full overlay intensity, in grams of dissolved gas per kilogram of
+        /// liquid. The default is 10 g/kg. Carbon dioxide saturation in water is about 1.7 g/kg at
+        /// one atmosphere and 293 K; the carbonation vessel holds 6 g/kg under four atmospheres and
+        /// supplies the Soda Fountain. The scale leaves visible headroom above carbonated water
+        /// without saturating the colour of water merely exposed to air. Tests and demonstrations
+        /// may adjust this value; the legend displays the current scale.
         /// </summary>
         public static float LiquidFullScaleGPerKg = 10f;
 

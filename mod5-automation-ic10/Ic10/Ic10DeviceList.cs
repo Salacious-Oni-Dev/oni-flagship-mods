@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Ic10
 {
-    // The devices on a housing's data network: Stationeers' CableNetwork.DataDeviceList.
+    // The devices on a housing's data network: the corresponding CableNetwork in Stationeers.DataDeviceList.
     //
     // A list, because the batch instructions walk it in order, and beside it a count per
     // device, because every device access asks "is this device on the network" and

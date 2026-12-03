@@ -110,15 +110,12 @@ namespace Mod1ThermoFluid
     /// Only promoted cells are touched. Everywhere else Polluted Oxygen stays exactly the element
     /// vanilla ships, so a colony that never promotes a room sees no change at all.
     /// </summary>
-    [HarmonyPatch(typeof(SimMessages), "AddRemoveSubstance",
-        new Type[]
-        {
-            typeof(int), typeof(ushort), typeof(CellAddRemoveSubstanceEvent),
-            typeof(float), typeof(float), typeof(byte), typeof(int), typeof(bool), typeof(int),
-        })]
+    /// Handles ElementChokepoints.SubstanceAdding. Previously used SimMessages.AddRemoveSubstance prefix; false still vetoes the add, and Mod 6's SubstanceAdded then never sees it.
     internal static class SimMessages_AddRemoveSubstance_PollutedOxygen
     {
-        private static bool Prefix(int gameCell, ushort elementIdx, float mass, float temperature)
+        internal static void Hook() => OniFramework.ElementChokepoints.SubstanceAdding += (ref OniFramework.SubstanceAdd add) => Run(add.Cell, add.ElementIdx, add.Mass, add.Temperature);
+
+        private static bool Run(int gameCell, ushort elementIdx, float mass, float temperature)
         {
             try
             {

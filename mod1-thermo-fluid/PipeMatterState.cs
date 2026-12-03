@@ -147,34 +147,18 @@ namespace Mod1ThermoFluid
         }
 
         /// <summary>
-        /// Empties a whole connected run through the tile that just broke.
-        ///
-        /// USER-REPORTED: the harness was destroying several segments per burst, and
-        /// in Stationeers it is rare for more than one pipe or vent segment to go. The reason is
-        /// physical rather than a damage-targeting detail -- "the broken or destroyed segment
-        /// leaks the rest of the network out, or at the very least will reduce the pressure fast
-        /// enough to prevent the break." A ruptured pipe is a hole: the network drains through
-        /// it, and once it has drained there is nothing left to over-pressure, condense or
-        /// freeze, so the hazard that was doing the damage stops on its own.
-        ///
-        /// For a liquid line the same thing happens with the solid: "the frozen liquid would
-        /// expel out of the broken pipe and the rest of the network would drain the solid frozen
-        /// liquid and would cool off, but potentially still get damaged." So this deliberately
-        /// does NOT make the rest of the run invulnerable -- it removes the CAUSE, and whatever
-        /// damage was already dealt stays dealt. A run that ices up again later can break again.
-        ///
-        /// Everything is expelled AT THE BREAK CELL rather than each tile venting where it sits,
-        /// which is what "expel out of the broken pipe" means and also gives the player a single
-        /// visible puddle at the rupture instead of a smear along the whole run.
-        ///
-        /// Walks conduit adjacency directly rather than asking PipeNetworkFacade for the network:
-        /// the tile that broke has already been disconnected (`Conduit.OnBuildingBroken` calls
-        /// `Disconnect()`), so the network query would either fail or return the wrong side of
-        /// the break.
+        /// Empties a connected pipe run through the break cell. A rupture relieves pressure by expelling the
+        /// network's gas, liquid and frozen contents at one visible outlet, as a broken pipe does in
+        /// Stationeers. Existing damage remains; a run that freezes again can break again. Walk the
+        /// conduit's joins directly because Conduit.OnBuildingBroken has already disconnected the broken
+        /// tile from the network facade. The surviving joins still describe the adjacent segments.
         /// </summary>
         internal static void VentNetworkThroughRupture(bool gasConduit, int breakCell,
             ObjectLayer layer, ConduitFlow flow)
         {
+            IUtilityNetworkMgr manager = Game.Instance == null ? null
+                : gasConduit ? (IUtilityNetworkMgr)Game.Instance.gasConduitSystem
+                : Game.Instance.liquidConduitSystem;
             var seen = new HashSet<int>();
             var queue = new Queue<int>();
             seen.Add(breakCell);
@@ -228,7 +212,7 @@ namespace Mod1ThermoFluid
                     }
                 }
 
-                foreach (int neighbour in Neighbours(cell))
+                foreach (int neighbour in JoinedNeighbours(manager, cell))
                 {
                     if (!seen.Contains(neighbour) && Grid.IsValidCell(neighbour) &&
                         Grid.Objects[neighbour, (int)layer] != null)
@@ -294,7 +278,7 @@ namespace Mod1ThermoFluid
         /// <summary>
         /// The trapped matter's own heat capacity (J/K) on this tile, or 0 if the tile holds
         /// none. Exists so a caller distributing energy across a whole network can weight this
-        /// tile correctly: `Atmosphere` (Stationeers) holds the condensed liquid and the gas in
+        /// tile correctly: Stationeers' `Atmosphere` holds the condensed liquid and the gas in
         /// ONE body at ONE temperature, so the condensate is part of what absorbs a latent-heat
         /// release, not a bystander to it. See Conduit_OnConduitFrozen_Condense.BillLatentHeatToNetwork.
         /// </summary>
@@ -365,6 +349,40 @@ namespace Mod1ThermoFluid
             yield return Grid.CellRight(cell);
             yield return Grid.CellAbove(cell);
             yield return Grid.CellBelow(cell);
+        }
+
+        /// <summary>
+        /// The tiles <paramref name="cell"/>'s conduit is joined to, from the physical connection
+        /// bits (vanilla UtilityNetworkManager.GetConnections), which a broken conduit keeps.
+        /// Plain adjacency only when there is no manager to ask.
+        /// </summary>
+        private static IEnumerable<int> JoinedNeighbours(IUtilityNetworkMgr manager, int cell)
+        {
+            if (manager == null)
+            {
+                foreach (int n in Neighbours(cell))
+                {
+                    yield return n;
+                }
+                yield break;
+            }
+            UtilityConnections joins = manager.GetConnections(cell, true);
+            if ((joins & UtilityConnections.Left) != 0)
+            {
+                yield return Grid.CellLeft(cell);
+            }
+            if ((joins & UtilityConnections.Right) != 0)
+            {
+                yield return Grid.CellRight(cell);
+            }
+            if ((joins & UtilityConnections.Up) != 0)
+            {
+                yield return Grid.CellAbove(cell);
+            }
+            if ((joins & UtilityConnections.Down) != 0)
+            {
+                yield return Grid.CellBelow(cell);
+            }
         }
 
         private static void Expel(int cell, SimHashes element, float massKg, float temperatureK,
@@ -453,6 +471,21 @@ namespace Mod1ThermoFluid
                 return;
             }
 
+            // A MELT THE NETWORK CANNOT PAY FOR DOES NOT HAPPEN. Stationeers' the ChangeState operation converts only what
+            // the atmosphere's energy above FreezingTemperature / 2 pays for. A TrappedMatter
+            // holds one element, so a part-melted tile cannot be represented: the melt waits,
+            // whole, until the network can afford it. Billed unconditionally, the CHAINPUMP
+            // canary's 0.77 J/K line was held at the 1 K floor, refroze and cycled until it broke.
+            bool haveFusionHeat = MaterialPropertyRegistry.TryGetLatentHeatOfFusionJPerKg(element.id,
+                out float latentHeatOfFusionJPerKg) && latentHeatOfFusionJPerKg > 0f;
+            if (haveFusionHeat && !target.IsSolid
+                && PipeMatterFacade.AffordableEndothermicJoules(cell, gasConduit,
+                    gasConduit ? Game.Instance.gasConduitFlow : Game.Instance.liquidConduitFlow,
+                    freezingK * 0.5f) < matter.MassKg * latentHeatOfFusionJPerKg)
+            {
+                return;
+            }
+
             if (target.IsSolid)
             {
                 PipeMatterFacade.NoteSolidFormed(gasConduit, matter.MassKg);
@@ -468,8 +501,7 @@ namespace Mod1ThermoFluid
             // Billed to the network, the same shared body condensation is billed to, so the
             // trapped matter only takes its own proportional share and a single step cannot
             // slam it back across the boundary it just crossed.
-            if (MaterialPropertyRegistry.TryGetLatentHeatOfFusionJPerKg(element.id,
-                    out float latentHeatOfFusionJPerKg) && latentHeatOfFusionJPerKg > 0f)
+            if (haveFusionHeat)
             {
                 float joules = matter.MassKg * latentHeatOfFusionJPerKg;
                 Conduit_OnConduitFrozen_Condense.BillLatentHeatToNetwork(cell, gasConduit,
@@ -590,10 +622,15 @@ namespace Mod1ThermoFluid
                 float boundaryK;
                 if (gasConduit)
                 {
+                    // A liquid goes back at its vapour's OWN pressure in the run, the pressure the
+                    // run condensed it at, so the two directions still meet at one boundary. A run
+                    // holding none of the vapour gives 0 Pa, the clamp's freezing point. A solid's
+                    // restored phase is a liquid, which a gas run has no share of: it keeps the total.
                     if (!PipeNetworkFacade.TryGetNetworkState(cell, PipeContentType.Gas,
                             out PipeNetworkState state) || state.PressurePa <= 0f ||
                         !GasMixtureFacade.TryGetEvaporationTemperatureClampedK(restored.id,
-                            state.PressurePa, out boundaryK))
+                            restored.IsGas ? PipeNetworkFacade.PartialPressurePa(state, restored.id)
+                                : state.PressurePa, out boundaryK))
                     {
                         continue;
                     }
@@ -627,25 +664,14 @@ namespace Mod1ThermoFluid
                     continue;
                 }
 
-                // Put it back. SetContents rather than AddElement: the cap is not the constraint
-                // here and AddElement would blend a temperature we have already accounted for.
-                float restoredMass = contents.mass + matter.MassKg;
-                float cpContents = contents.mass > 0f
-                    ? contents.mass * ElementLoader.FindElementByHash(contents.element).specificHeatCapacity
-                    : 0f;
-                float cpTrapped = matter.MassKg * restored.specificHeatCapacity;
-                float blendedK = (cpContents + cpTrapped) > 0f
-                    ? (contents.temperature * cpContents + matter.TemperatureK * cpTrapped)
-                        / (cpContents + cpTrapped)
-                    : matter.TemperatureK;
-
-                PipeMatterFacade.RemoveAll(gasConduit, cell, out TrappedMatter _);
-                flow.SetContents(cell, new ConduitFlow.ConduitContents(restored.id, restoredMass,
-                    blendedK, contents.diseaseIdx, contents.diseaseCount));
-                if (gasConduit)
+                // A conduit tile holds one element, and restoring matter labels the entire tile with that
+                // element. Restoring trace vapour into a tile containing another gas would convert the
+                // existing mass and could cause repeated condensation and rupture. Keep the matter stored,
+                // with its heat exchange, until the tile is empty or already contains the same vapour.
+                // Charge no latent heat for a transfer that did not occur.
+                if (contents.mass > 0f && contents.element != restored.id)
                 {
-                    GasReturns++;
-                    GasReturnedKg += matter.MassKg;
+                    continue;
                 }
 
                 // THE RETURN TRIP COSTS WHAT THE OUTBOUND ONE PAID. Condensing into the pipe
@@ -657,19 +683,69 @@ namespace Mod1ThermoFluid
                 //
                 // A gas conduit is restoring liquid to gas, so it owes vaporization; a liquid
                 // conduit is restoring solid to liquid, so it owes fusion.
+                //
+                // AND IT RETURNS ONLY WHAT THE NETWORK CAN PAY FOR, Stationeers' the ChangeState operation budget: heat down
+                // to the trapped element's freezing point / 2. The bill goes first so the mass
+                // moved is the fraction actually paid; the rest stays trapped for the next sweep.
+                // The bill changed both temperatures, so contents and matter are read again.
                 bool haveLatentHeat = gasConduit
                     ? MaterialPropertyRegistry.TryGetLatentHeatOfVaporizationJPerKg(restored.id,
                         out float latentHeatJPerKg)
                     : MaterialPropertyRegistry.TryGetLatentHeatOfFusionJPerKg(restored.id,
                         out latentHeatJPerKg);
+                float returnedKg = matter.MassKg;
                 if (haveLatentHeat && latentHeatJPerKg > 0f)
                 {
-                    Conduit_OnConduitFrozen_Condense.BillLatentHeatToNetwork(cell, gasConduit, flow,
-                        -(matter.MassKg * latentHeatJPerKg));
+                    float floorK = MaterialPropertyRegistry.TryGetFreezingTemperatureK(trapped.id,
+                        out float trappedFreezingK) ? trappedFreezingK * 0.5f : 0f;
+                    float paidFraction = PipeMatterFacade.BillEndothermicToNetwork(cell, gasConduit,
+                        flow, -(matter.MassKg * latentHeatJPerKg), floorK);
+                    if (paidFraction <= 0f)
+                    {
+                        continue;
+                    }
+                    returnedKg = matter.MassKg * paidFraction;
+                    contents = flow.GetContents(cell);
+                    if (!TryGet(gasConduit, cell, out matter) || matter.MassKg <= 0f)
+                    {
+                        continue;
+                    }
+                    returnedKg = Mathf.Min(returnedKg, matter.MassKg);
                 }
 
-                Debug.Log(LogPrefix + $"cell {cell}: returned {matter.MassKg:F4} kg to the pipe as "
-                    + $"{restored.tag} at {blendedK:F1}K (pipe was above {boundaryK:F1}K)");
+                // Put it back. SetContents rather than AddElement: the cap is not the constraint
+                // here and AddElement would blend a temperature we have already accounted for.
+                float restoredMass = contents.mass + returnedKg;
+                float cpContents = contents.mass > 0f
+                    ? contents.mass * ElementLoader.FindElementByHash(contents.element).specificHeatCapacity
+                    : 0f;
+                float cpTrapped = returnedKg * restored.specificHeatCapacity;
+                float blendedK = (cpContents + cpTrapped) > 0f
+                    ? (contents.temperature * cpContents + matter.TemperatureK * cpTrapped)
+                        / (cpContents + cpTrapped)
+                    : matter.TemperatureK;
+
+                float keptKg = matter.MassKg - returnedKg;
+                if (keptKg > 0f)
+                {
+                    matter.MassKg = keptKg;
+                    PipeMatterFacade.Set(gasConduit, cell, matter);
+                }
+                else
+                {
+                    PipeMatterFacade.RemoveAll(gasConduit, cell, out TrappedMatter _);
+                }
+                flow.SetContents(cell, new ConduitFlow.ConduitContents(restored.id, restoredMass,
+                    blendedK, contents.diseaseIdx, contents.diseaseCount));
+                if (gasConduit)
+                {
+                    GasReturns++;
+                    GasReturnedKg += returnedKg;
+                }
+
+                Debug.Log(LogPrefix + $"cell {cell}: returned {returnedKg:F4} kg to the pipe as "
+                    + $"{restored.tag} at {blendedK:F1}K (pipe was above {boundaryK:F1}K"
+                    + (keptKg > 0f ? $"; {keptKg:F4} kg stays trapped, the network could not pay for it)" : ")"));
             }
         }
     }

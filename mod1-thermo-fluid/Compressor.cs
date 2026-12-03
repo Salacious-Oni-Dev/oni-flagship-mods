@@ -29,7 +29,7 @@ namespace Mod1ThermoFluid
     /// per tank stays tiny, so linear lookups cost nothing that matters.
     ///
     /// PIPES. The intake dispenses into a gas conduit at its building's utility output cell
-    /// (<c>Building.GetUtilityOutputCell()</c>) through <c>Game.Instance.gasConduitFlow.AddElement</c>
+    /// (<c>Building.GetUtilityOutputCell</c>) through <c>Game.Instance.gasConduitFlow.AddElement</c>
     /// -- the API vanilla's <c>ConduitDispenser</c> uses -- and the tank pulls from its utility
     /// input cell with <c>ConduitFlow.RemoveElement</c>, the API vanilla's <c>ConduitConsumer</c>
     /// uses. A pump only reaches a tank the player has piped it to: the conduit network IS the
@@ -69,7 +69,7 @@ namespace Mod1ThermoFluid
     /// freezing point.
     /// </summary>
     [SerializationConfig(MemberSerialization.OptIn)]
-    public class GasMixtureTankComponent : KMonoBehaviour, ISim1000ms
+    public class GasMixtureTankComponent : KMonoBehaviour, ISim1000ms, IHeldMixture
     {
         private int cell;
         private Building building;
@@ -164,7 +164,7 @@ namespace Mod1ThermoFluid
         [Serialize] private List<float> savedMassKg = new List<float>();
         [Serialize] private float temperatureK;
 
-        // The germs riding with the store, one load per element (TankGerms.cs).
+        // The germs riding with the store, one load per element (TankGerms.cs; Mod 1 0.2.13).
         [Serialize] private List<int> savedGermElementIdx = new List<int>();
         [Serialize] private List<byte> savedGermDiseaseIdx = new List<byte>();
         [Serialize] private List<int> savedGermCount = new List<int>();
@@ -313,7 +313,7 @@ namespace Mod1ThermoFluid
             //     OnSimRegistered each
             //     compute `primary_element.Mass * primary_element.Element.specificHeatCapacity`
             //     and pass exactly that into SetElementChunkData, unscaled.
-            //   * the native kernel -- the SimDLL's sim/chunks.h stores it verbatim
+            //   * the native kernel -- the SimDLL's simulation implementation stores it verbatim
             //     (ModifyChunk: `d->heat_capacity = m.heatCapacity;`) and hands it to
             //     CalculateTemperatureExchange against the CELL's own `mass * specificHeatCapacity`,
             //     also unscaled. Both sides of that exchange must share units.
@@ -340,9 +340,9 @@ namespace Mod1ThermoFluid
         }
 
         // THE PHASE CHANGE ITSELF LIVES IN THE FRAMEWORK: OniFramework.PhaseVessel carries the
-        // rule -- Stationeers' 10 %-per-tick rate
-        // (PhaseVessel.PhaseChangeRatePerSecond), the 0.01 kg dust floor
-        // (PhaseVessel.PhaseChangeMinRemainderKg), the per-boundary thresholds and latent heats,
+        // rule -- Stationeers' rate
+        // (PhaseVessel.PhaseChangeRatePerSecond, 0.1 per 0.5 s tick), the 0.1 mol small-amount
+        // bound (PhaseVessel.PhaseChangeLowBoundMoles), the per-boundary thresholds and latent heats,
         // and the g->kg factor below -- so the phase chambers (PhaseChambers.cs) and any
         // third-party vessel run this exact code rather than a copy of it.
         //
@@ -424,20 +424,147 @@ namespace Mod1ThermoFluid
         internal TankGermBook GermsForRig => Germs;
 
         // SIM time, overshoot kept: vanilla's ISim1000ms bucket through DeviceTick (see
-        // DeviceTick.cs). This used to be Update() counting Time.deltaTime and resetting to 0, so
+        // DeviceTick.cs). This used to be Update counting Time.deltaTime and resetting to 0, so
         // the device's throughput followed the frame rate.
         public void Sim1000ms(float dt)
         {
-            // Register T6: a KMonoBehaviour stays in its bucket while disabled (UpdateBucketWithUpdater.Update never checks `enabled`), so gate here, before Advance, so a stood-down tank neither works nor banks time.
+            // A KMonoBehaviour stays in its bucket while disabled (UpdateBucketWithUpdater.Update never checks `enabled`), so gate here, before Advance, so a stood-down tank neither works nor banks time.
             if (!isActiveAndEnabled)
             {
                 return;
             }
             for (int due = pullTick.Advance(dt, PullIntervalSeconds); due > 0; due--)
             {
+                AbsorbStorage();
                 Pull();
+                Dispense();
                 Germs.Tick(savedElementIdx, savedMassKg, cell, temperatureK, PullIntervalSeconds);
             }
+        }
+
+        /// <summary>
+        /// THE TANK OWNS BOTH PORTS (Mod,, cabin-air proposal v3 (1)). Gas found in
+        /// the building's vanilla Storage joins the tank: Mod 6's NoseFurnish pre-loads a reservoir into Storage (it
+        /// cannot reference Mod 1), and a save from before can still hold Storage gas that the switched-off
+        /// dispenser would otherwise strand. Before Pull, so this tick's chunk push carries it.
+        /// </summary>
+        private void AbsorbStorage()
+        {
+            Storage storage = GetComponent<Storage>();
+            if (storage == null || storage.items.Count == 0)
+            {
+                return;
+            }
+            for (int i = storage.items.Count - 1; i >= 0; i--)
+            {
+                GameObject item = storage.items[i];
+                PrimaryElement pe = item != null ? item.GetComponent<PrimaryElement>() : null;
+                if (pe == null || pe.Element == null || !pe.Element.IsGas || pe.Mass <= 0f)
+                {
+                    continue;
+                }
+                int idx = ElementLoader.GetElementIndex(pe.ElementID);
+                if (idx < 0)
+                {
+                    continue;
+                }
+                // Gas already stored in the tank was not pumped in, so no compression work is done on it: it joins
+                // at its stored temperature (plain calorimetry), not AddMass's adiabatic fill (Mod 1 0.6.7; a 750 kg
+                // pre-load landed at 391 K = 76 MPa and burst the 60.79 MPa pipes, run 20261111-194323).
+                float heldMassKg = TotalMassKg;
+                float heldTemperatureK = temperatureK;
+                AddMass(idx, pe.Mass, pe.Temperature, pe.DiseaseIdx, pe.DiseaseCount);
+                temperatureK = GasMixtureFacade.CombineTemperature(heldMassKg, heldTemperatureK, pe.Mass, pe.Temperature);
+                storage.Remove(item);
+                Util.KDestroyGameObject(item);
+            }
+        }
+
+        /// <summary>
+        /// The output port. a conduit packet is one
+        /// element, so the species is the one already in the output cell, or, in an empty cell, the species with the
+        /// most moles (the largest partial-pressure excess over an empty pipe). The amount is the same
+        /// EqualizeSingleSpeciesMass the input uses: gas leaves only while the tank's partial pressure is higher, as
+        /// a Stationeers Tank levels with its network (cabin-air v3 ). Mass leaves through Germs.Emit +
+        /// RemoveMass, Pull's own push path, so the germ book moves with it.
+        /// </summary>
+        private void Dispense()
+        {
+            if (building == null || savedElementIdx.Count == 0)
+            {
+                return;
+            }
+            int outputCell = building.GetUtilityOutputCell();
+            ConduitFlow gasFlow = Game.Instance.gasConduitFlow;
+            if (!Grid.IsValidCell(outputCell) || !gasFlow.HasConduit(outputCell))
+            {
+                return;
+            }
+
+            ConduitFlow.ConduitContents contents = gasFlow.GetContents(outputCell);
+            int k;
+            float pipeMassForSpecies;
+            float pipeTempK;
+            if (contents.mass > 0f)
+            {
+                int pipeIdx = ElementLoader.GetElementIndex(contents.element);
+                k = savedElementIdx.IndexOf(pipeIdx);
+                if (k < 0)
+                {
+                    // The tank holds none of what the pipe carries: nothing of that species can level out.
+                    GasMixtureFacade.EqualizePipeNetwork(outputCell);
+                    return;
+                }
+                pipeMassForSpecies = contents.mass;
+                pipeTempK = contents.temperature;
+            }
+            else
+            {
+                k = -1;
+                float bestMoles = 0f;
+                for (int i = 0; i < savedElementIdx.Count; i++)
+                {
+                    Element e = ElementLoader.elements[savedElementIdx[i]];
+                    if (!e.IsGas || e.molarMass <= 0f)
+                    {
+                        continue;
+                    }
+                    float moles = savedMassKg[i] / e.molarMass;
+                    if (moles > bestMoles)
+                    {
+                        bestMoles = moles;
+                        k = i;
+                    }
+                }
+                if (k < 0)
+                {
+                    return;
+                }
+                pipeMassForSpecies = 0f;
+                pipeTempK = Grid.Temperature[outputCell];
+            }
+
+            int elementIdx = savedElementIdx[k];
+            float tankMassForSpecies = savedMassKg[k];
+            float molarMass = ElementLoader.elements[elementIdx].molarMass;
+            if (molarMass <= 0f)
+            {
+                return;
+            }
+            float delta = GasMixtureFacade.EqualizeSingleSpeciesMass(
+                molarMass, tankMassForSpecies, temperatureK, TankVolumeM3,
+                pipeMassForSpecies, pipeTempK, PipeVolumeM3, EqualizeRate);
+            if (delta < 0f)
+            {
+                float accepted = Germs.Emit(gasFlow, outputCell, elementIdx, -delta, tankMassForSpecies, temperatureK);
+                if (accepted > 0f)
+                {
+                    RemoveMass(elementIdx, accepted);
+                    // Pull already pushed this tick's chunk data; the heat capacity just fell, so push again.
+                    SyncChunkDataOut();
+                }
+            }
+            GasMixtureFacade.EqualizePipeNetwork(outputCell);
         }
 
         private void Pull()
@@ -640,21 +767,11 @@ namespace Mod1ThermoFluid
         }
 
         /// <summary>
-        /// Adds <paramref name="massKg"/> of vanilla element <paramref name="elementIdx"/>,
-        /// arriving at <paramref name="sourceTempK"/>, to this tank's own isolated storage.
-        ///
-        /// Blends the tank's single shared temperature via
-        /// <see cref="GasMixtureFacade.AdiabaticFillTemperature"/> -- real compression heat. This
-        /// is deliberately NOT <see cref="GasMixtureFacade.CombineTemperature"/> (plain
-        /// calorimetry): a compressor forcing gas into an already-pressurized tank
-        /// does real compression work on it, so the incoming gas must arrive carrying its full
-        /// enthalpy, not just its bare temperature. Neither ONI nor Stationeers models this
-        /// (Stationeers' volume pumps touch neither temperature nor energy), so this is new,
-        /// physically justified math, not a port; see <see cref="GasMixtureFacade.AdiabaticFillTemperature"/>'s own doc
-        /// comment for the full derivation).
-        ///
-        /// The germs arriving with the mass (none by default, so every older caller is unchanged)
-        /// combine into the store's load for that element (TankGerms.cs).
+        /// Adds massKg of elementIdx at sourceTempK to this tank's isolated storage.
+        /// GasMixtureFacade.AdiabaticFillTemperature includes the compression work carried by incoming gas;
+        /// CombineTemperature performs only calorimetry and would omit that work. Stationeers volume pumps
+        /// do not model this temperature change. Incoming germs merge into the stored load for their element
+        /// through TankGerms; the default incoming germ count is zero.
         /// </summary>
         public void AddMass(int elementIdx, float massKg, float sourceTempK, byte diseaseIdx = byte.MaxValue,
             int diseaseCount = 0)
@@ -710,7 +827,7 @@ namespace Mod1ThermoFluid
         /// Public counterpart to <see cref="RemoveMass"/> for the refrigeration-loop link
         /// components (RefrigerationLoop.cs) -- a compressor/expansion-valve link needs to pull a
         /// SPECIFIC phase's mass out of this tank's own isolated storage directly (not via the
-        /// pipe-equalization Pull() path, which only ever talks to ONE connected gas conduit).
+        /// pipe-equalization Pull path, which only ever talks to ONE connected gas conduit).
         /// Still container-mass-isolation-safe: this only ever touches <see cref="savedMassKg"/>/
         /// <see cref="savedElementIdx"/>, this tank's own managed lists -- never a cell, never
         /// <c>SimMessages</c>. Returns the tank's own current shared <see cref="temperatureK"/> as
@@ -718,7 +835,7 @@ namespace Mod1ThermoFluid
         /// blend, same as everywhere else in this class).
         ///
         /// MASS ONLY: the germs stay in this tank (TankGerms.cs folds a load whose element has gone
-        /// into the largest remaining entry), so neither link caller changes for 0.2.13.
+        /// into the largest remaining entry), so neither link caller changes for.
         /// </summary>
         public bool TryRemoveMass(int elementIdx, float requestKg, out float removedKg, out float removedTempK)
         {
@@ -814,6 +931,19 @@ namespace Mod1ThermoFluid
             return GasMixtureFacade.TryComputePressure(savedElementIdx.ToArray(), savedMassKg.ToArray(), temperatureK, TankVolumeM3, out pressurePa);
         }
 
+        // IHeldMixture: the tank's own lists,
+        // read-only, so Mod 5's IC10 MapAtmosphere reads Pressure, TotalMoles and every Ratio on a reservoir without
+        // referencing Mod 1. TemperatureK is the member above.
+        public int Count => savedElementIdx.Count;
+
+        public int ElementIdx(int i) => savedElementIdx[i];
+
+        public float MassKg(int i) => savedMassKg[i];
+
+        public float PressurePa => TryGetPressurePa(out float pressurePa) ? pressurePa : 0f;
+
+        public float VolumeM3 => TankVolumeM3;
+
     }
 
     /// <summary>
@@ -841,7 +971,7 @@ namespace Mod1ThermoFluid
         private const float PumpRateKgPerSecond = 0.5f;
 
         // Matches vanilla Gas Pump's own ElementConsumer.consumptionRadius (2) -- see the
-        // Pump() comment at the search call site for why this exists at all.
+        // Pump comment at the search call site for why this exists at all.
         private const int ConsumptionRadius = 2;
 
         private DeviceTick tick;
@@ -887,7 +1017,7 @@ namespace Mod1ThermoFluid
         }
 
         // SIM time, overshoot kept: vanilla's ISim1000ms bucket through DeviceTick (see
-        // DeviceTick.cs). This used to be Update() counting Time.deltaTime and resetting to 0, so
+        // DeviceTick.cs). This used to be Update counting Time.deltaTime and resetting to 0, so
         // the device's throughput followed the frame rate.
         public void Sim1000ms(float dt)
         {
@@ -928,21 +1058,11 @@ namespace Mod1ThermoFluid
 
         private void Pump()
         {
-            // NOT `operational.IsOperational`, which ANDs together every Operational
-            // Requirement flag -- including `Pump.PumpableFlag`, which is
-            // driven by `Pump.IsPumpable()`'s own scan. That scan is a real vanilla quirk: it
-            // only checks cells at `+j, +i*Grid.WidthInCells` for `i,j` in
-            // `[0, consumptionRadius)` -- a quarter-QUADRANT (only up/right), not a symmetric
-            // radius square -- so it can report "nothing to pump" even with abundant real
-            // material sitting adjacent in any other direction, exactly the case this mod's own
-            // (correct, full-radius) FindGasSourceCell below already searches for itself.
-            // Depending on vanilla's narrower flag for "is there material" would be redundant
-            // with, and strictly worse than, what this component does on its own -- so this
-            // checks only the things Operational.IsOperational SHOULD have meant here
-            // (destroyed/broken, powered, logic-enabled), bypassing PumpableFlag entirely.
-            // LogicOperationalController.LogicOperationalFlag defaults to enabled
-            // (unNetworkedValue=1) when nothing is wired to the logic port, matching the
-            // original "no logic wire means always allowed" vanilla behavior.
+            // Check damage, power and logic enablement without Pump.PumpableFlag. Pump.IsPumpable scans
+            // only offsets in the positive quadrant, whereas FindGasSourceCell searches the full radius.
+            // Using the stock availability flag would reject valid neighbouring gas.
+            // LogicOperationalController defaults to enabled when no logic wire is attached, preserving the
+            // game's unwired-port behavior.
             if (operational != null)
             {
                 if (!operational.IsFunctional)

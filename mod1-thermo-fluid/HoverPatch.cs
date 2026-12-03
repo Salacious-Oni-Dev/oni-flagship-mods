@@ -6,16 +6,15 @@ using UnityEngine;
 namespace Mod1ThermoFluid
 {
     /// <summary>
-    /// The real vanilla-UI read site this mod has deferred twice already (see Patches.cs and
-    /// README.md's earlier "Not done" note): gas-mixture cells now show up in Klei's own
+    /// The game's gas-mixture tooltip integration : gas-mixture cells now show up in Klei's own
     /// hover tooltip, not just this mod's standalone overlay.
     ///
     /// The blocker that killed the first attempt (patching
     /// SelectToolHoverTextCard.UpdateHoverElements) was real: that method calls
-    /// hoverTextDrawer.EndDrawing() itself before returning, finalizing the drawer, so a
+    /// hoverTextDrawer.EndDrawing itself before returning, finalizing the drawer, so a
     /// Postfix on it has nothing left to draw into.
     ///
-    /// The fix: patch HoverTextDrawer.EndDrawing() (the outer, parameterless one -- not
+    /// The fix: patch HoverTextDrawer.EndDrawing (the outer, parameterless one -- not
     /// HoverTextDrawer.Skin.Pool's own EndDrawing, a different nested type) with a PREFIX
     /// instead. Its body starts by finalizing four widget pools
     /// (shadowBars/iconWidgets/textWidgets/selectBorders); a Prefix runs before any of that,
@@ -48,12 +47,12 @@ namespace Mod1ThermoFluid
     /// the only card on screen.
     ///
     /// WHY NOT JUST SKIP THE METHOD. <c>UpdateHoverElements</c> owns the whole card.
-    /// It calls <c>HoverTextScreen.Instance.BeginDrawing()</c>, draws about twenty
-    /// <c>BeginShadowBar</c>/<c>EndShadowBar</c> blocks, and calls <c>EndDrawing()</c> itself as
+    /// It calls <c>HoverTextScreen.Instance.BeginDrawing</c>, draws about twenty
+    /// <c>BeginShadowBar</c>/<c>EndShadowBar</c> blocks, and calls <c>EndDrawing</c> itself as
     /// its last statement. <see cref="HoverTextDrawer_EndDrawing"/> -- the whole reason this mod
     /// appears in the vanilla tooltip at all -- is a Prefix on that <c>EndDrawing</c>. A Prefix
     /// here that simply returned false would therefore delete this mod's readout along with
-    /// vanilla's boxes. Issuing the bare <c>BeginDrawing()</c>/<c>EndDrawing()</c> pair keeps the
+    /// vanilla's boxes. Issuing the bare <c>BeginDrawing</c>/<c>EndDrawing</c> pair keeps the
     /// hook point intact and drops only the content.
     ///
     /// Suppressing ONE of vanilla's boxes instead (the ambient-element one is noise; the conduit
@@ -66,12 +65,7 @@ namespace Mod1ThermoFluid
     /// session keep vanilla's tooltip exactly as it was.
     /// </summary>
     /// <summary>
-    /// oni-mod-compat decision 0001 part 3:
-    /// <c>[HarmonyPriority(Priority.First)]</c> so that, during a capture run
-    /// (<see cref="DemoNarrator.DemoSuppressVanillaHoverCard"/> pinned), this always wins before
-    /// any tooltip mod's own prefix on the same method -- deterministic demo output regardless
-    /// of load order or what else is subscribed. Free in ordinary play: the guard below still
-    /// returns <c>true</c> there, so priority never matters outside a narrated run.
+    /// Shift-gated gameplay preference only. Narration suppression belongs to the framework.
     /// </summary>
     [HarmonyPatch(typeof(SelectToolHoverTextCard), nameof(SelectToolHoverTextCard.UpdateHoverElements))]
     [HarmonyPriority(Priority.First)]
@@ -79,10 +73,16 @@ namespace Mod1ThermoFluid
     {
         private static bool Prefix()
         {
-            if (!DemoNarrator.DemoSuppressVanillaHoverCard)
+            if (!HideVanillaUntilShift())
             {
                 return true;
             }
+
+            // The skipped body is also what fills the decor overlay's hover highlight
+            // (SelectToolHoverTextCard clears it:270/:276 add to it; read by
+            // OverlayModes and:2996). Cleared here so a skipped frame highlights nothing
+            // rather than whatever was under the cursor the last time Shift was held.
+            SelectToolHoverTextCard.highlightedObjects.Clear();
 
             try
             {
@@ -98,10 +98,30 @@ namespace Mod1ThermoFluid
             }
             return false;
         }
+
+        /// <summary>
+        /// ("I want to remove Vanilla hover tooltips unless shift is being
+        /// held as a modifier"): with <see cref="Mod1Options.ShiftForVanillaHoverText"/> on, the
+        /// vanilla card is skipped the same way a narrated run skips it, unless Shift is down.
+        /// Only this card is gated: the tool cards (build, dig,...) and UI widget tooltips
+        /// (ToolTipScreen) are untouched, and Mod 1's readout still draws because the empty
+        /// BeginDrawing/EndDrawing pair above still reaches OniFramework.HoverCard's EndDrawing
+        /// prefix. Not HoverTextScreen's whole-card gate (drawer.SetEnabled), which would hide
+        /// that readout too.
+        ///
+        /// Shift is read the way vanilla reads a held modifier key outside its binding table
+        /// (InputBindingsScreen/:303, Input.GetKey on both shift keys): KInputController
+        /// keeps its own modifier state private (KInputController).
+        /// </summary>
+        private static bool HideVanillaUntilShift()
+        {
+            return Mod1Options.ShiftForVanillaHoverText
+                && !Input.GetKey(KeyCode.LeftShift) && !Input.GetKey(KeyCode.RightShift);
+        }
     }
 
     /// <summary>
-    /// oni-mod-compat decision 0001 part 4: this used to be Mod 1's own Prefix on
+    /// this used to be Mod 1's own Prefix on
     /// <c>HoverTextDrawer.EndDrawing</c> (see git history for the version with its own
     /// <c>[HarmonyPatch]</c>, priority, drawer-identity guard, cell resolution and
     /// <c>DebugForcedCell</c>/<c>DebugForcedCells</c>). All of that is now generic and lives in
@@ -147,6 +167,44 @@ namespace Mod1ThermoFluid
                 || Game.Instance?.gasConduitFlow?.HasConduit(cell) == true
                 || Game.Instance?.liquidConduitFlow?.HasConduit(cell) == true
                 || GasMixtureFacade.TryGetComposition(cell).Length > 0;
+        }
+
+        // Cached by the narrator; no Klei drawing or UI style lookup is involved.
+        internal static string[] NarratorLines(int cell)
+        {
+            var lines = new List<string>();
+            var tank = GasMixtureTankComponent.AtCell(cell);
+            if (tank != null)
+            {
+                var contents = tank.Composition();
+                if (contents.Length == 0) return null;
+                lines.Add("Gas Reservoir Tank (Mod 1)");
+                foreach (var c in contents) lines.Add($"{PipeReadout.ElementNamePlain(c.Key)}: {c.Value:F2} kg");
+                if (tank.TryGetPressurePa(out float pressure)) lines.Add("Pressure: " + PipeReadout.FormatPressure(pressure));
+                return lines.ToArray();
+            }
+            var liquidTank = LiquidMixtureTankComponent.AtCell(cell);
+            if (liquidTank != null)
+            {
+                var contents = liquidTank.Composition();
+                if (contents.Length == 0) return null;
+                lines.Add("Liquid Reservoir Tank (Mod 1)");
+                foreach (var c in contents) lines.Add($"{PipeReadout.ElementNamePlain(c.Key)}: {c.Value:F2} kg");
+                if (liquidTank.TryGetFillFraction(out float fill)) lines.Add($"Fill: {fill * 100f:F0}%");
+                return lines.ToArray();
+            }
+            if (PipeNetworkFacade.TryGetNetworkState(cell, PipeContentType.Liquid, out PipeNetworkState liquid))
+                lines.Add(PipeReadout.ToPlainText("Liquid Pipe (Mod 1)", liquid).TrimEnd());
+            if (PipeNetworkFacade.TryGetNetworkState(cell, PipeContentType.Gas, out PipeNetworkState gas))
+                lines.Add(PipeReadout.ToPlainText("Gas Pipe (Mod 1)", gas).TrimEnd());
+            var composition = GasMixtureFacade.TryGetComposition(cell);
+            if (composition.Length > 0)
+            {
+                lines.Add("Gas Mixture (Mod 1)");
+                foreach (var c in composition) lines.Add($"{PipeReadout.ElementNamePlain(c.ElementIdx)}: {c.MassKg:F2} kg");
+                if (GasMixtureFacade.TryGetPressure(cell, out float pressure)) lines.Add("Pressure: " + PipeReadout.FormatPressure(pressure));
+            }
+            return lines.Count == 0 ? null : lines.ToArray();
         }
 
         private static void Draw(HoverTextDrawer __instance, int cell)

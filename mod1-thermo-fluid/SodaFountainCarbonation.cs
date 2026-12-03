@@ -159,10 +159,12 @@ namespace Mod1ThermoFluid
     }
 
     /// <summary>The 40 g dose, set where vanilla sets its 1 kg.</summary>
-    [HarmonyPatch(typeof(SodaFountainConfig), nameof(SodaFountainConfig.ConfigureBuildingTemplate))]
+    /// Handles BuildingConfigEvents TemplateConfigured. Previously used ConfigureBuildingTemplate postfix.
     internal static class SodaFountainConfig_ConfigureBuildingTemplate_Carbonation
     {
-        private static void Postfix(GameObject go)
+        internal static void Hook() => OniFramework.BuildingConfigEvents.For(SodaFountainConfig.ID).TemplateConfigured += Run;
+
+        private static void Run(GameObject go, BuildingDef def)
         {
             SodaFountain fountain = go != null ? go.GetComponent<SodaFountain>() : null;
             if (fountain != null)
@@ -198,15 +200,16 @@ namespace Mod1ThermoFluid
     {
         internal static void Install(Harmony harmony)
         {
-            MethodInfo target = AccessTools.Method(typeof(SodaFountain.States), "IsReady");
-            if (target == null)
+            // Declare this patch with the exact bool IsReady(StatesInstance) signature. If the game
+            // changes the method or adds an overload, fail this patch entry rather than selecting a
+            // different target.
+            if (!PatchTable.Declare(harmony.Id, typeof(SodaFountain.States), "IsReady",
+                new[] { typeof(SodaFountain.StatesInstance) }, PatchKind.Postfix,
+                typeof(SodaFountainStates_IsReady_Dissolved), nameof(Postfix)))
             {
                 Mod1Log.Warn("soda fountain: SodaFountain.States.IsReady was not found, so a "
                     + "fountain fed only carbonated water will never offer a drink.");
-                return;
             }
-            harmony.Patch(target, postfix: new HarmonyMethod(
-                AccessTools.Method(typeof(SodaFountainStates_IsReady_Dissolved), "Postfix")));
         }
 
         private static void Postfix(SodaFountain.StatesInstance smi, ref bool __result)

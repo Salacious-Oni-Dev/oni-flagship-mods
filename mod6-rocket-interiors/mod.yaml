@@ -1,0 +1,3 @@
+title: "Mod 6 - Rocket Interiors"
+description: "Explore the Mars lander through connected decks, ladders and Rocket Hatches. Inspect fuel and oxidiser tanks as the rocket uses their contents. Beta 1 supports the Mod 3 lander. Requires Mod 3, Spaced Out, oni-framework-api (public release 0.3) and the custom SimDLL."
+staticID: "Mod6RocketInteriors"

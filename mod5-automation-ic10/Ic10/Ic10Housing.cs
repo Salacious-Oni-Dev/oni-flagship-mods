@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Ic10
 {
-    // What a chip plugs into: the logic half of Stationeers' CircuitHousing, with nothing of
+    // What a chip plugs into: the logic half of the corresponding CircuitHousing in Stationeers, with nothing of
     // the building around it. Six device sockets (d0-d5), one data network for the batch
     // instructions, a Setting dial, and the chip's stack exposed as device memory.
     //
@@ -25,7 +25,7 @@ namespace Ic10
         // on every device access, which is why this is a list with a lookup beside it.
         public Ic10DeviceList DataNetwork;
 
-        // The same devices in the order the batch instructions walk them, when the owner has
+        // The same devices in the order the batch instructions walk them, when the has
         // one: CircuitHousing.GetBatchOutput hands back InputNetwork1DevicesSorted, the
         // network's devices sorted by display name (Logicable.RecalculateSortedDevicesList).
         // The order shows only in how a Sum or Average over many devices rounds. Null: the

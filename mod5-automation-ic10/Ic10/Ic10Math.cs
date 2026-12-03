@@ -134,7 +134,7 @@ namespace Ic10
         // HASH("..."): Unity's Animator.StringToHash, which is CRC-32 (the zlib polynomial)
         // read as a signed int. Checked against a hash Stationeers players quote:
         // HASH("StructureVolumePump") = -321403609. The byte encoding of a non-ASCII name is
-        // assumed UTF-8 and is UNVERIFIED.
+        // assumed UTF-8 and is unverified.
         public static int Hash(string text)
         {
             byte[] bytes = Encoding.UTF8.GetBytes(text);

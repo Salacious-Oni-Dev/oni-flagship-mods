@@ -1,0 +1,34 @@
+# THE MARTIAN SKY -- the band above the surface, and the reason nothing under it reads as being
+# in space.
+#
+# This is Klei's `subworlds/space/Space` with one field changed: the zone. That field is not
+# decoration. `CellSelectionObject.IsExposedToSpace` is
+#
+# zoneRenderData.GetSubWorldZoneType(cell) == ZoneType.Space && no backwall && no building
+#
+# so every open cell in a Space-zoned subworld is EXPOSED TO SPACE, with the status item, the
+# duplicant reaction and everything else that follows from it. A planet has a sky rather than a
+# vacuum overhead, and the difference between the two is exactly this enum value.
+#
+# `Barren` is the closest zone ONI ships to bare planetary ground. It is not a sky -- there is no
+# sky zone to pick -- but it is a zone that does not claim the colony is standing in open space.
+#
+# The atmosphere itself is not here and could not be: cells with a path upward are filled with
+# carbon dioxide at Mars' declared pressure by the SimDLL's world environment, every frame the
+# world is running. Worldgen's only job in this band is to leave the cells empty.
+biomeNoise: noise/Generic
+temperatureRange: VeryCold
+minChildCount: 1
+density:
+  min: 35
+  max: 45
+avoidRadius: 50.0
+sampleBehaviour: PoissonDisk
+biomes:
+  - name: biomes/Misc/Space
+    weight: 1
+tags:
+  - IgnoreCaveOverride
+  - NoGlobalFeatureSpawning
+  - RemoveWorldBorderOverVacuum
+zoneType: Barren

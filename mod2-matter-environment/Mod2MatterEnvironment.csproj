@@ -2,17 +2,24 @@
   <PropertyGroup>
     <RootNamespace>Mod2MatterEnvironment</RootNamespace>
     <AssemblyName>Mod2MatterEnvironment</AssemblyName>
-    <Version>0.7.6</Version>
+    <Version>0.1.0-beta.1</Version>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Explicit list, not globbing (EnableDefaultCompileItems is false in
-         Directory.Build.props). A new .cs file silently does not build until it is added
-         here; that already cost a real debugging round in Mod 1. -->
+    <!-- Compilation uses an explicit source list because EnableDefaultCompileItems is false in Directory.Build.props. Add each new .cs file here so that it is compiled. -->
     <Compile Include="Mod.cs" />
+    <Compile Include="ChemElementsCaustic.cs" />
+    <Compile Include="ChemElementsSulfur.cs" />
+    <Compile Include="ChlorineProperties.cs" />
+    <Compile Include="ChemElementsCompounds.cs" />
+    <Compile Include="ChemElementsTable.cs" />
+    <Compile Include="HeliumVoice.cs" />
+    <Compile Include="ChemReactions.cs" />
     <Compile Include="PollutantElements.cs" />
     <Compile Include="NitrogenElements.cs" />
+    <Compile Include="IsopropanolElements.cs" />
     <Compile Include="Grime.cs" />
     <Compile Include="GrimeMonitor.cs" />
+    <Compile Include="Hydration.cs" />
     <Compile Include="SootElement.cs" />
     <Compile Include="Campfire.cs" />
     <Compile Include="CombustionFuels.cs" />
@@ -24,13 +31,11 @@
     <Compile Include="Fermentables.cs" />
     <Compile Include="FruitSugar.cs" />
     <Compile Include="MashTun.cs" />
+    <Compile Include="SabatierReactor.cs" />
     <Compile Include="SugarWaterSource.cs" />
     <None Include="mod.yaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="mod_info.yaml" CopyToOutputDirectory="PreserveNewest" />
-    <!-- kanim assets (the campfire's PhysicalCampfire), the same item as Mod 1's: the game's
-         loader registers each anim/assets/<Name>/ as <Name>_kanim, so the directory structure
-         has to survive into the output. anim/README.md is excluded; the loader warns about every
-         file it cannot classify. -->
+    <!-- The game registers each anim/assets/<Name>/ directory as <Name>_kanim. Preserve the directory structure in the output and exclude Markdown files, which the animation loader cannot classify. -->
     <None Include="anim\**\*" Exclude="anim\**\*.md" CopyToOutputDirectory="PreserveNewest">
       <Link>anim\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </None>
@@ -43,5 +48,13 @@
     <ProjectReference Include="$(OniFrameworkDir)OniFramework/OniFramework.csproj">
       <Private>false</Private>
     </ProjectReference>
+  </ItemGroup>
+  <!-- The Helium voice (HeliumVoice.cs) sets a dupe voice's pitch on FMOD's EventInstance. The game ships
+       the assembly; compiled against, never copied (as Mod 5 does with TextMeshPro). -->
+  <ItemGroup>
+    <Reference Include="FMODUnity">
+      <HintPath>$(ModLibDir)FMODUnity.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
   </ItemGroup>
 </Project>

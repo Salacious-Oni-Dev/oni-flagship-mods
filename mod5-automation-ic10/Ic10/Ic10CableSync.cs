@@ -9,7 +9,7 @@ namespace Ic10
         // Every cable, lowest id first.
         void Cables(List<int> into);
 
-        // The cables joined to this one, in the owner's fixed order (in ONI: left, right,
+        // The cables joined to this one, in the fixed order (in ONI: left, right,
         // below, above, then a bridge). A link is named from both of its ends.
         void Links(int cable, List<int> into);
 
@@ -26,10 +26,10 @@ namespace Ic10
     // game side hands over the whole picture after each rebuild, and this class finds what
     // changed since the last picture and applies it in one fixed order:
     //
-    //   1. cables that have gone, lowest id first          Ic10Cables.RemoveCable
-    //   2. links that have gone between cables that stay   Ic10Cables.CutLink
-    //   3. cables that are new, lowest id first            Ic10Cables.AddCable
-    //   4. links that are new between cables that stayed   Ic10Cables.JoinLink
+    //   1. cables that have gone, lowest id first Ic10Cables.RemoveCable
+    //   2. links that have gone between cables that stay Ic10Cables.CutLink
+    //   3. cables that are new, lowest id first Ic10Cables.AddCable
+    //   4. links that are new between cables that stayed Ic10Cables.JoinLink
     //
     // A network no edit touched is not mentioned, so it keeps its object and its channels.
     // After a load every cable is new, and they are added in id

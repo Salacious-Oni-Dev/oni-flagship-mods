@@ -85,7 +85,7 @@ namespace Mod1ThermoFluid
         [Serialize] private List<float> savedMassKg = new List<float>();
         [Serialize] private float temperatureK;
 
-        // The germs riding with the store, one load per element (TankGerms.cs).
+        // The germs riding with the store, one load per element (TankGerms.cs; Mod 1 0.2.13).
         [Serialize] private List<int> savedGermElementIdx = new List<int>();
         [Serialize] private List<byte> savedGermDiseaseIdx = new List<byte>();
         [Serialize] private List<int> savedGermCount = new List<int>();
@@ -100,11 +100,11 @@ namespace Mod1ThermoFluid
         }
 
         // SIM time, overshoot kept: vanilla's ISim200ms bucket through DeviceTick (see
-        // DeviceTick.cs). This used to be Update() counting Time.deltaTime and resetting to 0, so
+        // DeviceTick.cs). This used to be Update counting Time.deltaTime and resetting to 0, so
         // the device's throughput followed the frame rate.
         public void Sim200ms(float dt)
         {
-            // Register T6: a KMonoBehaviour stays in its bucket while disabled (UpdateBucketWithUpdater.Update never checks `enabled`), so gate here, before Advance, so a stood-down tank neither works nor banks time.
+            // A KMonoBehaviour stays in its bucket while disabled (UpdateBucketWithUpdater.Update never checks `enabled`), so gate here, before Advance, so a stood-down tank neither works nor banks time.
             if (!isActiveAndEnabled)
             {
                 return;
@@ -125,7 +125,7 @@ namespace Mod1ThermoFluid
 
             // GIVE BACK WHAT IT HOLDS, before taking any more in.
             //
-            // FOUND LIVE, and it broke a whole water loop. This component augments vanilla's
+            // Behavior LIVE, and it broke a whole water loop. This component augments vanilla's
             // Liquid Reservoir by pulling liquid out of the inlet pipe into its own mixture store
             // -- which is what lets a tank hold a real multi-species mixture instead of one
             // element. What it never did was DISPENSE, because vanilla's own `ConduitDispenser`
@@ -221,7 +221,7 @@ namespace Mod1ThermoFluid
 
             // ONE TRANSFER, ONE SHADOW. Both branches below move liquid through `ConduitFlow`
             // themselves and move the dissolved cargo themselves, so they run inside
-            // `DissolvedCargo.OwnMove()` -- which switches off the framework's own
+            // `DissolvedCargo.OwnMove` -- which switches off the framework's own
             // `RemoveElement`/`AddElement` patches for the duration.
             //
             // WITHOUT IT THIS TANK VENTS DISSOLVED GAS INTO THE ROOM. The framework's
@@ -285,7 +285,7 @@ namespace Mod1ThermoFluid
             // THE HEAT HALF OF THE EXCHANGE. The volume exchange above moves
             // heat only with the mass it moves, so once tank and line are level nothing carries
             // heat between them, and a boil inside the line left the line colder than the tank
-            // for good (ISOLINE P3b). Stationeers mixes a Tank's internal atmosphere
+            // for good. Stationeers mixes a Tank's internal atmosphere
             // with its network every atmospheric tick, energy included (DeviceInternal.
             // OnAtmosphericTick -> AtmosphereHelper.Mix), so both leave the tick at one
             // temperature: fraction 1 is that match. After the levelling, so the line it pools
@@ -460,7 +460,7 @@ namespace Mod1ThermoFluid
             // the network WITHOUT it would be a ratchet, concentrating the gas in the tank while
             // the pipe that feeds it runs lean.
             //
-            // The whole transfer sits in `DissolvedCargo.OwnMove()` for the reason given at the
+            // The whole transfer sits in `DissolvedCargo.OwnMove` for the reason given at the
             // tank's intake: this method calls `AddElement` itself and accounts for the cargo
             // itself, so the framework's own patch must stay out of it. One transfer, one shadow.
             float tankMassBefore = TotalMassKg;
@@ -728,8 +728,8 @@ namespace Mod1ThermoFluid
         ///
         /// Paired with <see cref="CarriedKg"/> this gives the concentration actually DELIVERED
         /// over a window, which is the only honest thing to compare a destination against when
-        /// the source is still enriching. Comparing against the source's final reading can make
-        /// a delivery look like a transport loss when nothing was lost.
+        /// the source is still enriching. Comparing against the source's final reading is what
+        /// made CARBONATION's last failure look like a transport loss when nothing was lost.
         /// </summary>
         public static double CarriedCargoKg;
 
@@ -805,7 +805,7 @@ namespace Mod1ThermoFluid
         }
 
         // SIM time, overshoot kept: vanilla's ISim1000ms bucket through DeviceTick (see
-        // DeviceTick.cs). This used to be Update() counting Time.deltaTime and resetting to 0, so
+        // DeviceTick.cs). This used to be Update counting Time.deltaTime and resetting to 0, so
         // the device's throughput followed the frame rate.
         public void Sim1000ms(float dt)
         {
@@ -846,10 +846,10 @@ namespace Mod1ThermoFluid
 
         private void Pump()
         {
-            // Same fix as GasMixtureCompressorIntakeComponent's own Pump() -- see its doc
+            // Same fix as GasMixtureCompressorIntakeComponent's own Pump -- see its doc
             // comment for the full mechanism. `operational.IsOperational` ANDs in
             // `Pump.PumpableFlag`, driven by a vanilla quirk
-            // (`Pump.IsPumpable()` only scans a +x/+y quarter-quadrant, not a real radius
+            // (`Pump.IsPumpable` only scans a +x/+y quarter-quadrant, not a real radius
             // square), which can report "nothing to pump" even with abundant real liquid
             // adjacent in any other direction -- exactly what this component's own
             // FindLiquidSourceCell already searches correctly. Bypasses PumpableFlag entirely;
@@ -901,7 +901,7 @@ namespace Mod1ThermoFluid
                 return;
             }
 
-            // FOUND LIVE, right after the PumpRateKgPerSecond halving above turned
+            // Behavior LIVE, right after the PumpRateKgPerSecond halving above turned
             // out NOT to actually fix the "Pipe Blocked" status flicker: `ConduitFlow.AddElement`
             // clamps its own accepted amount to `MaxMass - contents.mass` (// see the class doc comment's own quote of the real source), so as long as
             // `transferKg` exceeds whatever headroom the tile has left, the tile gets topped off

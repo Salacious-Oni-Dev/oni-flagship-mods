@@ -20,54 +20,54 @@ namespace Mod1ThermoFluid
     /// WHAT WAS PORTED, from Stationeers' mixer:
     ///
     /// - The ratio dial is `Ratio1 = OutputSetting` (0-100) with `Ratio2 = 100 - Ratio1`, one
-    ///   number, exactly as Stationeers exposes it.
+    /// number, exactly as Stationeers exposes it.
     /// - Flow is driven by `WeightedAverage(P_in1, P_in2, Ratio1/100) - P_out`, and
-    ///   `WeightedAverage(a, b, w) = a*w + b*(1-w)` (in `RocketMath`, not
-    ///   assumed to be a Lerp, which would have weighted the wrong input).
+    /// `WeightedAverage(a, b, w) = a*w + b*(1-w)` (in `RocketMath`, not
+    /// assumed to be a Lerp, which would have weighted the wrong input).
     /// - The per-tick rate cap is Stationeers' own
-    ///   `MaxMolesPerTick = deltaP / (P_perMole_input + P_perMole_output) / FLOW_RATE_LIMITER`
-    ///   with `FLOW_RATE_LIMITER = 5`.
+    /// `MaxMolesPerTick = deltaP / (P_perMole_input + P_perMole_output) / FLOW_RATE_LIMITER`
+    /// with `FLOW_RATE_LIMITER = 5`.
     /// - That cap only ever SCALES THE NOMINAL RATE UP, never down: Stationeers floors the
-    ///   scale at 1, so a large pressure difference pushes more gas through but
-    ///   a small one does not throttle the device. Ported as written rather than "fixed" -- it is
-    ///   what makes the mixer a powered device that can push into a pressurised line rather than
-    ///   a passive tee that stalls the moment the output is fuller than the inputs.
+    /// scale at 1, so a large pressure difference pushes more gas through but
+    /// a small one does not throttle the device. Ported as written rather than "fixed" -- it is
+    /// what makes the mixer a powered device that can push into a pressurised line rather than
+    /// a passive tee that stalls the moment the output is fuller than the inputs.
     /// - RATIO-PRESERVING STARVATION, which is the behaviour that actually matters: when either
-    ///   input cannot supply its share, BOTH draws are scaled by the same fraction. A mixer short
-    ///   of nitrogen starves; it does not quietly drift towards pure oxygen. For a device whose
-    ///   output people breathe, silently drifting off-ratio is the dangerous failure and stalling
-    ///   is the safe one, and Stationeers already chose correctly.
+    /// input cannot supply its share, BOTH draws are scaled by the same fraction. A mixer short
+    /// of nitrogen starves; it does not quietly drift towards pure oxygen. For a device whose
+    /// output people breathe, silently drifting off-ratio is the dangerous failure and stalling
+    /// is the safe one, and Stationeers already chose correctly.
     ///
     /// WHERE THIS DELIBERATELY DEVIATES, and why each deviation is required rather than stylistic:
     ///
     /// 1. THE RATIO IS A MOLE RATIO, NOT A PRESSURE-PER-INPUT-TEMPERATURE RATIO. Stationeers
-    ///    splits its `PressurePerTick` budget by the ratio and then converts each half to moles at
-    ///    THAT INPUT'S OWN TEMPERATURE (`IdealGas.Quantity(P*ratio, PipeVolume, T_input)`), so two
-    ///    inputs at different temperatures do not come out at the dialled mole ratio. This
-    ///    project's scenario feeds the mixer from tanks deliberately held at DIFFERENT
-    ///    temperatures, and grades the result by oxygen PARTIAL PRESSURE, which is total pressure
-    ///    times MOLE fraction. Carrying Stationeers' temperature dependence through would mean the
-    ///    dial said 25% oxygen and the room measured something else -- a correctness bug in
-    ///    exactly the demonstration this building exists for. The dial here is therefore a true
-    ///    mole ratio, independent of input temperature.
+    /// splits its `PressurePerTick` budget by the ratio and then converts each half to moles at
+    /// THAT INPUT'S OWN TEMPERATURE (`IdealGas.Quantity(P*ratio, PipeVolume, T_input)`), so two
+    /// inputs at different temperatures do not come out at the dialled mole ratio. This
+    /// project's scenario feeds the mixer from tanks deliberately held at DIFFERENT
+    /// temperatures, and grades the result by oxygen PARTIAL PRESSURE, which is total pressure
+    /// times MOLE fraction. Carrying Stationeers' temperature dependence through would mean the
+    /// dial said 25% oxygen and the room measured something else -- a correctness bug in
+    /// exactly the demonstration this building exists for. The dial here is therefore a true
+    /// mole ratio, independent of input temperature.
     /// 2. TEMPERATURE BLENDS BY HEAT CAPACITY, not by mass. <c>GasMixtureFacade.CombineTemperature</c>
-    ///    is Klei's own emitter blend and is mass-weighted, which is exact only when both sides
-    ///    share a specific heat. Nitrogen (1.04) and oxygen (1.005) do not, and conservation
-    ///    applies to a few joules as much as to a heat-deleting building, so the blend here sums
-    ///    m*c*T. This is also the piece that answers the scenario's requirement
-    ///    directly: gases arriving from tanks at different temperatures leave the mixer at ONE
-    ///    blended temperature, which is what makes the dialled ratio and a comfortable 0-50 C
-    ///    breathing temperature achievable from the same device.
+    /// is Klei's own emitter blend and is mass-weighted, which is exact only when both sides
+    /// share a specific heat. Nitrogen (1.04) and oxygen (1.005) do not, and conservation
+    /// applies to a few joules as much as to a heat-deleting building, so the blend here sums
+    /// m*c*T. This is also the piece that answers the scenario's requirement
+    /// directly: gases arriving from tanks at different temperatures leave the mixer at ONE
+    /// blended temperature, which is what makes the dialled ratio and a comfortable 0-50 C
+    /// breathing temperature achievable from the same device.
     /// 3. IT HAS A SMALL INTERNAL VOLUME, because ONI's pipes force it to. `ConduitFlow.AddElement`
-    ///    returns 0 when the target tile already holds a different element,
-    ///    so a single pipe tile physically cannot receive both species in the same tick. The mixer
-    ///    therefore holds its blend in an internal volume of one conduit tile's worth
-    ///    (<c>GasMixtureFacade.GasConduitVolumeM3</c>, which is also Stationeers' own
-    ///    `Chemistry.PipeVolume`) and emits whichever species the output tile will currently
-    ///    accept. Over the run the network carries the dialled ratio; each individual tile carries
-    ///    one species, which is exactly how every other mixture in this project travels down a
-    ///    pipe (see MixingShowcase.cs) and is reassembled into real air by the mixture layer at
-    ///    the cell the vent feeds.
+    /// returns 0 when the target tile already holds a different element,
+    /// so a single pipe tile physically cannot receive both species in the same tick. The mixer
+    /// therefore holds its blend in an internal volume of one conduit tile's worth
+    /// (<c>GasMixtureFacade.GasConduitVolumeM3</c>, which is also Stationeers' own
+    /// `Chemistry.PipeVolume`) and emits whichever species the output tile will currently
+    /// accept. Over the run the network carries the dialled ratio; each individual tile carries
+    /// one species, which is exactly how every other mixture in this project travels down a
+    /// pipe (see MixingShowcase.cs) and is reassembled into real air by the mixture layer at
+    /// the cell the vent feeds.
     ///
     /// POWER, AND WHERE IT GOES. Like VolumePump.cs, this draws real power and puts the joules it
     /// draws into the gas it moves rather than declaring `SelfHeatKilowattsWhenActive` and letting
@@ -193,7 +193,7 @@ namespace Mod1ThermoFluid
         private const string LogPrefix = "[Mod1ThermoFluid] GASMIXER: ";
 
         /// <summary>
-        /// `Mixer.FLOW_RATE_LIMITER` (Stationeers), unchanged.
+        /// Stationeers' own `Mixer.FLOW_RATE_LIMITER`, unchanged.
         /// </summary>
         private const float FlowRateLimiter = 5f;
 
@@ -221,7 +221,7 @@ namespace Mod1ThermoFluid
         /// four seconds of nominal throughput: enough that the device can always assemble a full
         /// ratio-correct parcel before the pipe takes the first half of it, small enough that the
         /// gas inside is a rounding error against any real line. That internal volume is one
-        /// conduit tile's worth, which is also `Chemistry.PipeVolume` (Stationeers); see
+        /// conduit tile's worth, which is also Stationeers' own `Chemistry.PipeVolume`; see
         /// deviation 3 in <see cref="GasMixerConfig"/> for why the device needs one at all.
         /// </summary>
         private const float BufferCapacityMoles = NominalMolesPerSecond * 4f;
@@ -308,8 +308,9 @@ namespace Mod1ThermoFluid
         /// and a measurement error for a scenario that sets the dial from script. On a blueprint
         /// canvas the tanks are full and the pumps are running from the first tick, so the mixer
         /// blends at the DEFAULT ratio for the whole window between spawning and being configured,
-        /// and a lifetime counter folds that into the answer: a 30% dial can read 36.8% delivered,
-        /// genuinely, but not all of it under the settings being asserted on.
+        /// and a lifetime counter folds that into the answer. AIRLOOP read 36.8% delivered against
+        /// a 30% dial for exactly this reason, and the number was real: the mixer had genuinely
+        /// delivered that blend, just not all of it under the settings being asserted on.
         /// </summary>
         public void ResetDeliveryAccounting(out float discardedPrimaryMoles,
             out float discardedSecondaryMoles)

@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Mod6RocketInteriors</RootNamespace>
+    <AssemblyName>Mod6RocketInteriors</AssemblyName>
+    <Version>0.1.0-beta.1</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Compile the source files listed below. Default source globbing is disabled, so add each new .cs file explicitly. Sources belonging to separate projects remain in those projects. -->
+    <Compile Include="Mod.cs" />
+    <Compile Include="Surroundings.cs" />
+    <Compile Include="NosePlumbing.cs" />
+    <Compile Include="RtgPower.cs" />
+    <Compile Include="InterstageHelium.cs" />
+    <Compile Include="RocketHatch.cs" />
+    <Compile Include="RocketDeckTile.cs" />
+    <Compile Include="HullLook.cs" />
+    <Compile Include="RocketTankView.cs" />
+    <Compile Include="SuitCheckpointDoor.cs" />
+    <Compile Include="RoomTank.cs" />
+    <Compile Include="NosePower.cs" />
+    <Compile Include="EngineRepair.cs" />
+    <Compile Include="OwnerDeckLayout.cs" />
+    <Compile Include="OwnerExterior.cs" />
+    <Compile Include="ExteriorArt.cs" />
+    <Compile Include="OwnerTiles.cs" />
+    <Compile Include="NoseFurnish.cs" />
+    <None Include="mod.yaml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="mod_info.yaml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Reference for compilation only. Private=false: do NOT copy OniFramework.dll into this
+         mod's own output. OniFramework ships as its own separate mod that this one depends on
+         being installed; bundling a second copy caused a real TypeLoadException in a live game
+         (Mono loads one assembly per name, so whichever copy loads first wins process-wide). -->
+    <ProjectReference Include="$(OniFrameworkDir)OniFramework/OniFramework.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+  </ItemGroup>
+</Project>

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Ic10
 {
     // A data network addressed as a device: what `d0:0` or `db:0` reaches. This is the logic
-    // half of Stationeers' CableNetwork, which is an ILogicable and an IMemoryReadable.
+    // half of the corresponding CableNetwork in Stationeers, which is an ILogicable and an IMemoryReadable.
     //
     // It answers eight numbers every chip on the network can read and write (Channel0 to
     // Channel7), the count of data devices on it (StackSize, read only), and through `get`

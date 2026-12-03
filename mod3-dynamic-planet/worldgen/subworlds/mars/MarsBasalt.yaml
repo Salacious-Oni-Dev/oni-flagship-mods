@@ -1,0 +1,22 @@
+# Mod3: basalt crust, the Default filler (replaces barren/BarrenGranite).
+# No life tags, features or POI templates: new life comes by Mod 4 trade.
+biomeNoise: noise/subworldRust
+temperatureRange: VeryCold
+# LAYOUT KEYS (pdWeight, minChildCount, density, avoidRadius, child sampling) are barren/BarrenGranite's exactly: the
+# overworld power diagram reads pdWeight, and - left them at the defaults, which let the landing-site cell
+# reach the map top on seed MARS-497557019 ("Starting template overlaps world boundaries").
+density:
+  min: 35
+  max: 45
+avoidRadius: 50.0
+minChildCount: 2
+pdWeight: 2
+sampleBehaviour: PoissonDisk
+biomes:
+  - name: biomes/Mars/Basalt
+    weight: 1
+tags:
+  - IgnoreCaveOverride
+  - MarsBasalt
+borderOverride: marsBasalt
+zoneType: Barren

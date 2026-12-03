@@ -224,7 +224,7 @@ namespace Mod1ThermoFluid
             PipeMatterState.TickRecovery(gasConduit: false);
 
             // Managed-line leases. The framework only levels a
-            // line while one of this mod's tanks or pumps calls it, and until 0.104 a managed cell
+            // line while one of this mod's tanks or pumps calls it, and previously a managed cell
             // left the managed set only when its conduit was deconstructed: remove the Liquid
             // Reservoir and the line kept vanilla's mover switched off (ConduitFlowPatch) for good,
             // a dead line. A cell now holds a lease the levelling renews; nothing else prunes once
@@ -276,7 +276,7 @@ namespace Mod1ThermoFluid
 
             if (elapsedSeconds <= 0f)
             {
-                // Paused, or the first scan of the session. Either way there is no simulated time
+                // Paused, or the first scan of the game process. Either way there is no simulated time
                 // to bill a conversion against.
                 return;
             }
@@ -321,22 +321,12 @@ namespace Mod1ThermoFluid
 
                 PipeMatterFacade.TickNetworkPhaseChange(cell, contentType, elapsedSeconds);
 
-                // THE HAZARD, evaluated wherever the standing matter came from. Evaluated only
-                // inside the OnConduitFrozen interception, a pipe whose condensate arrives through
-                // the PRESSURE path above would accumulate liquid without limit and never be
-                // damaged for it -- a run can condense its entire charge to a liquid volume ratio
-                // thirty-odd times Stationeers' 0.02 damage threshold and stay intact.
-                //
-                // Evaluated here rather than moved here, and both call sites kept. Stationeers'
-                // own EvaluateIncorrectMatterState is a periodic network scan, so this cadence is
-                // the faithful one; but the event path deals its damage per freeze event, which
-                // is far faster than 1 Hz, and the cold-pipe phases (7, 8 and 9) burst inside
-                // their windows precisely because of that. Collapsing the two onto this sweep
-                // alone would make a freezing pipe fifty times slower to fail, which is a
-                // balance change nobody asked for. A pipe that is BOTH freezing and condensing
-                // takes damage from both, which is the correct answer for a pipe in two bad
-                // states at once, and a run with a hole in it takes no further damage from
-                // either -- DamageWeakestMember refuses it.
+                // Evaluate pressure-condensation hazards once per sweep, including condensate
+                // produced outside OnConduitFrozen. Otherwise a pressure-driven pipe could
+                // accumulate liquid without taking damage. Condensation applies damage here rather
+                // than from the CONDENSE event, matching once-per-tick network evaluation. FREEZE
+                // events retain their own damage calls and therefore their faster failure cadence.
+                // DamageWeakestMember refuses additional damage once the run has a hole.
                 Conduit_OnConduitFrozen_Condense.EvaluateMatterStateDamage(state.Cells,
                     contentType != PipeContentType.Liquid);
             }
@@ -559,7 +549,7 @@ namespace Mod1ThermoFluid
         ///
         /// SKIPPED WHILE QUITTING, which is Klei's own rule for the same walk. Vanilla's
         /// <c>StatusItemGroup.Destroy</c> wraps its entire removal loop in
-        /// <c>if (!Game.IsQuitting())</c>, and the reason is one line inside
+        /// <c>if (!Game.IsQuitting)</c>, and the reason is one line inside
         /// <c>StatusItemGroup.RemoveStatusItemInternal</c>: when the entry carries a notification, it
         /// fetches the object's <c>Notifier</c> component and removes the notification from it, with
         /// no check that the component still exists.

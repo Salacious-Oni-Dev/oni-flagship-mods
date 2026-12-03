@@ -12,7 +12,8 @@ export DOTNET_CLI_TELEMETRY_OPTOUT=1
 
 mods=("$@")
 if [ ${#mods[@]} -eq 0 ]; then
-  mods=(mod1-thermo-fluid mod2-matter-environment mod5-automation-ic10)
+  mods=(mod1-thermo-fluid mod2-matter-environment mod3-dynamic-planet mod4-planetary-logistics
+        mod5-automation-ic10 mod6-rocket-interiors backwards-physics real-water)
 fi
 
 # GUARD: A FLAGSHIP MOD MAY NOT CALL Debug.LogError.
@@ -30,7 +31,7 @@ fi
 #
 # SCANS EVERY MOD, not just the ones being built. Comment lines are exempt so the rule can be
 # explained where it is enforced.
-BAD=$(grep -rn 'Debug\.LogError' "$REPO"/mod*/ --include='*.cs' 2>/dev/null \
+BAD=$(grep -rn 'Debug\.LogError' "$REPO"/mod*/ "$REPO"/backwards-physics/ "$REPO"/real-water/ --include='*.cs' 2>/dev/null \
       | grep -vE ':[0-9]+:[[:space:]]*(//|\*|/\*)' || true)
 if [ -n "$BAD" ]; then
   echo "build.sh: FAILED -- a flagship mod may not call Debug.LogError:" >&2

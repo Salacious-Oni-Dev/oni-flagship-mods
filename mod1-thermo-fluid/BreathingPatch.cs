@@ -13,8 +13,8 @@ namespace Mod1ThermoFluid
     /// is a small private static helper --
     /// <c>elementID = Vacuum; if (Grid.Element[cell].HasTag(Breathable)) { elementID =
     /// element.id; return Grid.Mass[cell]; } return 0f;</c> -- called from both
-    /// `HasOxygen()`/`IsLowOxygen()` (via `GetBestBreathableCellAroundSpecificCell`) and
-    /// `ConsumeGas()` itself, so patching this one spot covers the whole breathing decision,
+    /// `HasOxygen`/`IsLowOxygen` (via `GetBestBreathableCellAroundSpecificCell`) and
+    /// `ConsumeGas` itself, so patching this one spot covers the whole breathing decision,
     /// not just the display.
     ///
     /// For a promoted cell, this Postfix replaces vanilla's answer with the REAL dominant

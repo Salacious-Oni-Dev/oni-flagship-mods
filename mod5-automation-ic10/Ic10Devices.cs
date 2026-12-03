@@ -206,6 +206,13 @@ namespace Mod5AutomationIc10
             return base.GetLogicValue(logicType);
         }
 
+        // `hcf`: the count (base), then the building's spark and damage.
+        public override void HaltAndCatchFire()
+        {
+            base.HaltAndCatchFire();
+            _owner.HaltAndCatchFire();
+        }
+
         public override void SetLogicValue(int logicType, double value)
         {
             if (logicType == _onType)

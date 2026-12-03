@@ -28,19 +28,18 @@ namespace Mod1ThermoFluid
     ///
     /// Deliberately NOT a full fix for the hover card, and this is not glossed over:
     ///
-    ///   * The cell name/category lines above this one (<c>element.nameUpperCase</c>,
-    ///     <c>GetMaterialCategoryTag()</c>) are drawn directly in `UpdateHoverElements`
-    ///     from vanilla `Grid.Element[cell]`, not through this helper -- still frozen/stale
-    ///     for a promoted cell. Fixing those needs patching `UpdateHoverElements` itself,
-    ///     the big method this slice is explicitly avoiding.
-    ///   * `UpdateHoverElements` also gates whether it draws indices 0-2 of this array AT
-    ///     ALL on vanilla `element.IsVacuum` (its own local, from the same stale
-    ///     `Grid.Element[cell]`) -- a room promoted while its vanilla element still read
-    ///     Vacuum would have its mass line suppressed by that outer check regardless of what
-    ///     this patch puts in the array. Only index 3 (breathable string) would still show.
-    ///   * Not live-tested -- same precedent as everything else in this mod so far (see
-    ///     README.md); this is a UI patch, so an offline suite run cannot verify it and this
-    ///     comment does not claim otherwise.
+    /// * The cell name/category lines above this one (<c>element.nameUpperCase</c>,
+    /// <c>GetMaterialCategoryTag</c>) are drawn directly in `UpdateHoverElements`
+    /// from vanilla `Grid.Element[cell]`, not through this helper -- still frozen/stale
+    /// for a promoted cell. Fixing those needs patching `UpdateHoverElements` itself,
+    /// the big method this slice is explicitly avoiding.
+    /// * `UpdateHoverElements` also gates whether it draws indices 0-2 of this array AT
+    /// ALL on vanilla `element.IsVacuum` (its own local, from the same stale
+    /// `Grid.Element[cell]`) -- a room promoted while its vanilla element still read
+    /// Vacuum would have its mass line suppressed by that outer check regardless of what
+    /// this patch puts in the array. Only index 3 (breathable string) would still show.
+    /// * Not live-tested -- same precedent as everything else in this mod so far; this is a UI patch, so an offline suite run cannot verify it and this
+    /// comment does not claim otherwise.
     ///
     /// Wrapped in try/catch: this runs on every hover, for every cell -- a mistake here must
     /// degrade to "vanilla's own (stale) numbers show," never to a broken tooltip.

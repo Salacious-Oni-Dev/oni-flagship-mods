@@ -5,45 +5,15 @@ using UnityEngine;
 namespace Mod1ThermoFluid
 {
     /// <summary>
-    /// FOUND LIVE (user caught it): after
-    /// <see cref="GasMixtureFacade.EqualizePipeNetwork"/> shipped (forcing a whole connected pipe
-    /// run to one shared, correct pressure -- see that method's own doc comment for the real
-    /// Stationeers-vs-vanilla background), pipe pressure got stuck at exactly HALF the tank's
-    /// instead of converging, and the vanilla gas-flow visual kept animating continuously through
-    /// the pipe. Root cause, : real vanilla `ConduitFlow.Sim200ms` runs its OWN
-    /// per-tile flow mover (`UpdateConduit`) on almost exactly the same ~1-second cadence this
-    /// mod's own tank/pump polling uses -- moving mass in a fixed, already-established flow
-    /// direction between adjacent conduit tiles, completely independently of anything this mod
-    /// does. Two separate ~1 Hz movers were fighting over the same pipe: this mod pushes the whole
-    /// network to one even, correct state, and vanilla's own mover immediately shoves mass along
-    /// in its own established direction again before the next check -- a stable-looking "stuck at
-    /// half" is exactly what two competing periodic movers settle into, not a bug in either
-    /// formula on its own.
+    /// Disable vanilla per-tile flow on conduit cells managed by
+    /// GasMixtureFacade.EqualizePipeNetwork. Otherwise vanilla flow redistributes mass immediately
+    /// after equalization and prevents tanks and pipes from converging to one pressure.
     ///
-    /// Fixed by disabling vanilla's own per-tile mover ONLY on pipe tiles this mod actually
-    /// manages (<see cref="GasMixtureFacade.ManagedConduitCells"/>, populated by
-    /// <c>EqualizePipeNetwork</c> itself) -- every other pipe in the game, anywhere else on the
-    /// map, is completely untouched.
-    ///
-    /// LIQUID TOO, for the liquid tank/pipe mechanic: checks
-    /// <see cref="GasMixtureFacade.ManagedLiquidConduitCells"/> too, gated on which real
-    /// <c>ConduitFlow</c> instance actually fired (<c>Game.Instance.gasConduitFlow</c> vs.
-    /// <c>Game.Instance.liquidConduitFlow</c>) -- a SEPARATE set, not a shared one keyed on cell
-    /// alone, because a single cell can legitimately host both a gas conduit and a liquid
-    /// conduit at once (two different <c>ObjectLayer</c>s over the same tile); checking the
-    /// wrong set for the wrong instance would either miss cells that need gating or wrongly gate
-    /// an unmanaged conduit of the other type sharing that tile.
-    ///
-    /// A Prefix on the private <c>ConduitFlow.UpdateConduit</c>
-    /// (signature/behavior: returning <c>false</c> for a conduit with nothing
-    /// to move is the SAME value the real method itself returns for its own "no movable mass"
-    /// branch, so skipping is behaviorally consistent with a legitimate real state, not a made-up
-    /// sentinel) -- <c>__instance.soaInfo</c>/<c>Conduit.idx</c> are both real public members,
-    /// , no reflection needed.
-    ///
-    /// Wrapped in try/catch: this runs on every real gas conduit tile in the game, roughly once a
-    /// second. A mistake here must degrade to "vanilla's own flow runs, same as always," never to
-    /// a broken pipe network game-wide.
+    /// Gas and liquid conduits use separate managed-cell sets because both layers can occupy the
+    /// same world cell. Check the set matching the ConduitFlow instance. Unmanaged cells keep
+    /// vanilla flow. Returning false from the UpdateConduit prefix skips only the conflicting
+    /// mover; the method already uses that return value when a conduit has nothing to move. The
+    /// patch targets UpdateConduit by its declared signature without reflection at each tick.
     /// </summary>
     [HarmonyPatch(typeof(ConduitFlow), "UpdateConduit")]
     internal static class ConduitFlow_UpdateConduit
@@ -100,9 +70,9 @@ namespace Mod1ThermoFluid
     /// pumps push until the network bursts -- whereas ONI hard-caps a conduit:
     ///
     /// <code>
-    /// Game.OnPrefabInit()
-    ///   gasConduitFlow    = new ConduitFlow(ConduitType.Gas,    Grid.CellCount, gasConduitSystem,     1f, 0.25f);
-    ///   liquidConduitFlow = new ConduitFlow(ConduitType.Liquid, Grid.CellCount, liquidConduitSystem, 10f, 0.75f);
+    /// Game.OnPrefabInit
+    /// gasConduitFlow = new ConduitFlow(ConduitType.Gas, Grid.CellCount, gasConduitSystem, 1f, 0.25f);
+    /// liquidConduitFlow = new ConduitFlow(ConduitType.Liquid, Grid.CellCount, liquidConduitSystem, 10f, 0.75f);
     /// </code>
     ///
     /// That 4th argument is <c>max_conduit_mass</c>, stored in the private field
@@ -113,9 +83,9 @@ namespace Mod1ThermoFluid
     /// models a conduit tile at Stationeers' real 10 L
     /// (<c>GasMixtureFacade.GasConduitVolumeM3</c> = 0.01 m^3). At room temperature:
     ///
-    ///   n    = PV/RT = 60794998.17 * 0.01 / (8.3144 * 293.15) = 249.43 mol
-    ///   mass = 249.43 mol * 31.9988 g/mol (O2, MOLECULAR -- see the molecular-mass fix below)
-    ///        = 7.98 kg
+    /// n = PV/RT = 60794998.17 * 0.01 / (8.3144 * 293.15) = 249.43 mol
+    /// mass = 249.43 mol * 31.9988 g/mol (O2, MOLECULAR -- see the molecular-mass fix below)
+    /// = 7.98 kg
     ///
     /// So 8 kg/tile puts a completely full room-temperature oxygen pipe almost exactly AT the
     /// burst rating, and <see cref="PipeNetworkFacade.StressedRatio"/> (0.8) at 6.4 kg. The whole
@@ -132,21 +102,21 @@ namespace Mod1ThermoFluid
     /// WHY A CONSTRUCTOR PREFIX rather than setting the private field in a Postfix on
     /// <c>Game.OnPrefabInit</c> -- all four points against the installed
     /// build, not assumed:
-    ///   - <c>ConduitFlow.MaxMass</c> is assigned in exactly one place, this constructor, and the
-    ///     constructor's own <c>Initialize(num_cells)</c> never reads it. Rewriting the incoming
-    ///     <c>ref</c> argument is therefore the complete change, with no reflection and nothing
-    ///     that breaks silently if Klei renames the private field.
-    ///   - <c>conduit_type</c> is a real parameter here, so gating on gas is exact. A field
-    ///     Postfix has to work out which of Game's two ConduitFlow instances it is holding.
-    ///   - <c>ConduitFlow.OnDeserialized</c> clamps loaded contents with
-    ///     <c>Math.Min(MaxMass, serializedContents.mass)</c>, and KSerialization deserializes into
-    ///     the instance this constructor built (there is no parameterless constructor). Setting
-    ///     the cap here is unconditionally before any load can read it; a Postfix elsewhere only
-    ///     happens to be early enough today, which is an ordering assumption nobody would notice
-    ///     breaking.
-    ///   - <c>Game.OnPrefabInit</c> is a large, heavily mod-patched method and <c>1f</c> is a
-    ///     common constant inside it, so a transpiler rewriting the argument at the call site is
-    ///     fragile for no gain.
+    /// - <c>ConduitFlow.MaxMass</c> is assigned in exactly one place, this constructor, and the
+    /// constructor's own <c>Initialize(num_cells)</c> never reads it. Rewriting the incoming
+    /// <c>ref</c> argument is therefore the complete change, with no reflection and nothing
+    /// that breaks silently if Klei renames the private field.
+    /// - <c>conduit_type</c> is a real parameter here, so gating on gas is exact. A field
+    /// Postfix has to work out which of Game's two ConduitFlow instances it is holding.
+    /// - <c>ConduitFlow.OnDeserialized</c> clamps loaded contents with
+    /// <c>Math.Min(MaxMass, serializedContents.mass)</c>, and KSerialization deserializes into
+    /// the instance this constructor built (there is no parameterless constructor). Setting
+    /// the cap here is unconditionally before any load can read it; a Postfix elsewhere only
+    /// happens to be early enough today, which is an ordering assumption nobody would notice
+    /// breaking.
+    /// - <c>Game.OnPrefabInit</c> is a large, heavily mod-patched method and <c>1f</c> is a
+    /// common constant inside it, so a transpiler rewriting the argument at the call site is
+    /// fragile for no gain.
     ///
     /// WHY GLOBAL rather than only pipes this mod manages. <c>MaxMass</c> is one field on the
     /// single world-wide <c>Game.Instance.gasConduitFlow</c> -- it is per conduit TYPE, not per
@@ -155,17 +125,17 @@ namespace Mod1ThermoFluid
     /// flow mover, four patches on hot paths, for a capacity that then depends on invisible
     /// state. The real choice is global or nothing.
     ///
-    /// KNOWN CONSEQUENCES, each , none of them accidental:
-    ///   - throughput rises as well as storage: <c>GetEffectiveCapacity(MaxMass)</c> and the flow
-    ///     mover's <c>Mathf.Min(massDesired, MaxMass - to.mass)</c> both scale with the cap. In
-    ///     practice most networks stay pump-limited (a Gas Pump emits 500 g/s), so this is much
-    ///     less than an 8x throughput change outside high-pump-count builds.
-    ///   - <c>IsConduitFull</c> and the visualizer's <c>MaxMass * 0.1f</c> ball threshold both
-    ///     move with the cap, which is the intent: "full" should mean the new full.
-    ///   - SAVE COMPATIBILITY: a save written with the raised cap and loaded WITHOUT this mod
-    ///     loses the excess at <c>OnDeserialized</c>'s <c>Math.Min</c>. Accepted deliberately --
-    ///     Mod 1 already calls <c>SIM_</c> exports that vanilla's SimDLL does not have, so these
-    ///     saves are not vanilla-loadable regardless. This adds no new failure mode.
+    /// KNOWN CONSEQUENCES, each, none of them accidental:
+    /// - throughput rises as well as storage: <c>GetEffectiveCapacity(MaxMass)</c> and the flow
+    /// mover's <c>Mathf.Min(massDesired, MaxMass - to.mass)</c> both scale with the cap. In
+    /// practice most networks stay pump-limited (a Gas Pump emits 500 g/s), so this is much
+    /// less than an 8x throughput change outside high-pump-count builds.
+    /// - <c>IsConduitFull</c> and the visualizer's <c>MaxMass * 0.1f</c> ball threshold both
+    /// move with the cap, which is the intent: "full" should mean the new full.
+    /// - SAVE COMPATIBILITY: a save written with the raised cap and loaded WITHOUT this mod
+    /// loses the excess at <c>OnDeserialized</c>'s <c>Math.Min</c>. Accepted deliberately --
+    /// Mod 1 already calls <c>SIM_</c> exports that vanilla's SimDLL does not have, so these
+    /// saves are not vanilla-loadable regardless. This adds no new failure mode.
     /// </summary>
     [HarmonyPatch(typeof(ConduitFlow), MethodType.Constructor, new System.Type[]
     {

@@ -16,7 +16,7 @@ namespace Mod1ThermoFluid
     /// Every second, checks its own cell's mixture composition and releases up to 10% of
     /// whatever's there back into vanilla, using the cell's own current temperature
     /// (Grid.Temperature) as the merge temperature -- the mixture layer doesn't track a
-    /// per-species temperature independently (see gas_mixture_abi.h's atmosphere-only scope
+    /// per-species temperature independently (see simulation implementation's atmosphere-only scope
     /// note), so the cell's own shared field is the only real value available. If the mixture
     /// holds more than one species, releases the currently-dominant one each tick rather than
     /// all of them at once -- a small, deliberate simplification for this slice.
@@ -53,7 +53,7 @@ namespace Mod1ThermoFluid
         }
 
         // SIM time, overshoot kept: vanilla's ISim1000ms bucket through DeviceTick (see
-        // DeviceTick.cs). This used to be Update() counting Time.deltaTime and resetting to 0, so
+        // DeviceTick.cs). This used to be Update counting Time.deltaTime and resetting to 0, so
         // the device's throughput followed the frame rate.
         public void Sim1000ms(float dt)
         {

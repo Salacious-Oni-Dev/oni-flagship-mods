@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Reflection.Emit;
 using HarmonyLib;
+using OniFramework;
 
 namespace Mod2MatterEnvironment
 {
@@ -21,7 +22,7 @@ namespace Mod2MatterEnvironment
     ///
     /// Stationeers' solar panel output is irradiance x panel area x the solar ratio, softly
     /// capped through a log near MaxPowerGenerated (500 W on the class; a prefab may set its own,
-    /// UNVERIFIED), times the tracking efficiency and the damage. This keeps ONI's per-cell lux sum
+    /// unverified), times the tracking efficiency and the damage. This keeps ONI's per-cell lux sum
     /// and hard clamp and doubles both numbers, by choice.
     /// </summary>
     public static class SolarPanelPower
@@ -38,13 +39,19 @@ namespace Mod2MatterEnvironment
         public static int MaxReplaced { get; internal set; }
     }
 
-    [HarmonyPatch(typeof(SolarPanelConfig), nameof(SolarPanelConfig.CreateBuildingDef))]
+    /// <summary>: on <see cref="BuildingConfigEvents.Events.DefCreated"/>, was a
+    /// CreateBuildingDef postfix.</summary>
     internal static class SolarPanelConfig_CreateBuildingDef
     {
-        private static void Postfix(BuildingDef __result)
+        internal static void Install()
         {
-            __result.GeneratorWattageRating = SolarPanelPower.MaxWatts;
-            __result.GeneratorBaseCapacity = __result.GeneratorWattageRating;
+            BuildingConfigEvents.For(SolarPanelConfig.ID).DefCreated += OnDefCreated;
+        }
+
+        private static void OnDefCreated(BuildingDef def)
+        {
+            def.GeneratorWattageRating = SolarPanelPower.MaxWatts;
+            def.GeneratorBaseCapacity = def.GeneratorWattageRating;
         }
     }
 

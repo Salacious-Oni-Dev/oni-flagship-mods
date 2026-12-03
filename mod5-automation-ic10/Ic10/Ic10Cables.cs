@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace Ic10
 {
     // What touches what, answered by whoever owns the map (the game, or a test). A cable is
-    // an int the owner chooses; in ONI it is a cell.
+    // an int the chooses; in ONI it is a cell.
     public interface IIc10CableMap
     {
         // SmallGrid.FillConnected<Cable>: the cables joined to this one, in a fixed order.
@@ -24,12 +24,12 @@ namespace Ic10
     // when it is replaced is behaviour a script can see. ONI's own UtilityNetworkManager
     // throws every network object away on any edit, so it cannot be the keeper.
     //
-    //   a cable placed touching nothing        a new network, channels NaN
-    //   a cable placed touching one network    joins it, channels kept
-    //   a cable placed touching several        the first in the cable's connection order
+    //   a cable placed touching nothing a new network, channels NaN
+    //   a cable placed touching one network joins it, channels kept
+    //   a cable placed touching several the first in the cable's connection order
     //                                          survives; the others' channels are lost
-    //   a cable removed                        every piece left gets a new network, NaN
-    //   a device added or removed              channels kept
+    //   a cable removed every piece left gets a new network, NaN
+    //   a device added or removed channels kept
     //
     // The order of a network's device list is also Stationeers': newest first (the data list
     // is DeviceList walked backwards, CableNetwork.RefreshPowerAndDataDeviceLists).

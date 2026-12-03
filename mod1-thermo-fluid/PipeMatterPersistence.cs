@@ -109,10 +109,12 @@ namespace Mod1ThermoFluid
     ///
     /// <c>AddOrGet</c>, not <c>AddComponent</c>: harmless if this ever runs twice.
     /// </summary>
-    [HarmonyPatch(typeof(GeneratedBuildings), "LoadGeneratedBuildings")]
+    /// Handles GameEvents.BuildingsLoaded. Previously used LoadGeneratedBuildings postfix.
     internal static class GeneratedBuildings_LoadGeneratedBuildings_PipeMatter
     {
-        private static void Postfix()
+        internal static void Hook() => OniFramework.GameEvents.BuildingsLoaded += Run;
+
+        private static void Run()
         {
             int patched = 0;
             foreach (BuildingDef def in Assets.BuildingDefs)

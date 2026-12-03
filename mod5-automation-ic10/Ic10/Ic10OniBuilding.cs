@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Mod5AutomationIc10")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("ic10test")]
+
 namespace Ic10
 {
     // The generic adapter of the device model: any ONI building as an IC10 device,
@@ -96,6 +99,7 @@ namespace Ic10
     {
         // KPrefabID.PrefabTag.Name, the building's displayed name, KPrefabID.InstanceID.
         public string PrefabId;
+        public string BasePrefabId; // Resolved alias for behavior; PrefabId retains device identity.
         public Func<string> DisplayName;
         public int InstanceId;
 
@@ -119,7 +123,7 @@ namespace Ic10
         public Ic10OniControl Capacity;
 
         // A count the building keeps and the player can reset: a limit valve's amount passed
-        // (LimitValve.Amount). Stationeers' ChuteDigitalValve.Quantity, read and written.
+        // (LimitValve.Amount). the corresponding ChuteDigitalValve in Stationeers.Quantity, read and written.
         public Ic10OniControl Counter;
 
         // The one thing a filter lets through or a sensor looks for (Filterable.SelectedTag),
@@ -139,7 +143,7 @@ namespace Ic10
 
         // The pipe network at each of the building's pipe ports, gas or liquid; null for a
         // port the building has not got, and the function answers null while no pipe is
-        // there. Stationeers' InputNetwork, InputNetwork2, OutputNetwork, OutputNetwork2.
+        // there. the corresponding InputNetwork in Stationeers, InputNetwork2, OutputNetwork, OutputNetwork2.
         public Func<IIc10OniAtmosphere> PipeInput;
         public Func<IIc10OniAtmosphere> PipeInput2;
         public Func<IIc10OniAtmosphere> PipeOutput;
@@ -154,7 +158,7 @@ namespace Ic10
         public Ic10OniFabricator Fabricator;
         public Ic10OniPlot Plot;
 
-        // Mod 5's IC Sorter: Stationeers' LogicSorter on a conveyor rail.
+        // Mod 5's IC Sorter: the corresponding LogicSorter in Stationeers on a conveyor rail.
         public Ic10Sorter Sorter;
 
         // ONI-only readings. VentState is
@@ -234,7 +238,7 @@ namespace Ic10
         public Func<double> AmountStored;
 
         // The building's Storage, null when it has none. A building with one is a building
-        // that holds fluid (Stationeers' HasReadableAtmosphere): its Temperature
+        // that holds fluid (the corresponding HasReadableAtmosphere in Stationeers): its Temperature
         // is the temperature of the gas and liquid stored. A pipe connection alone does not
         // make a building one; a building that ought to hold fluid is given a Storage.
         public IIc10OniStorage Storage;
@@ -255,9 +259,11 @@ namespace Ic10
         // requested one, not the current one, so that two writes in one tick see each
         // other. The setter must change the state the way an automation signal does
         // (Door.OnLogicValueChanged), with no duplicant errand; Door.QueueStateChange is
-        // the player's button and queues one. DoorIsOpen is Door.IsOpen(): open at this
-        // moment, whoever opened it.
+        // the player's button and queues one. DoorIsOpen is true until the door holds gas
+        // back: open, closing, or closed with a cell not yet solid, whoever opened it
+        // (Ic10OniViews.DoorUnsealed). It is what OpenNow reads.
         public Func<bool> DoorIsOpen;
+        internal Func<bool> DoorOccupied;
         public Func<Ic10OniDoorState> GetDoorState;
         public Action<Ic10OniDoorState> SetDoorState;
 
@@ -302,7 +308,7 @@ namespace Ic10
         public bool Hidden;
     }
 
-    // ONI's ComplexFabricator as Stationeers' SimpleFabricatorBase sees a machine: a list
+    // ONI's ComplexFabricator as the corresponding SimpleFabricatorBase in Stationeers sees a machine: a list
     // of recipes, one of them selected, and a run flag. ONI keeps a count on every recipe at
     // once instead (ComplexFabricator.recipeQueueCounts), so the selected recipe is a number
     // the game side keeps and saves for the chip, and running is that recipe's count.
@@ -410,6 +416,8 @@ namespace Ic10
         };
 
         private readonly Ic10OniBuildingView _view;
+
+        internal bool DoorOccupied { get { return _view.DoorOccupied != null && _view.DoorOccupied(); } }
         private readonly int _prefabHash;
         private string _hashedName;
         private int _nameHash;
@@ -651,13 +659,13 @@ namespace Ic10
             //
             // Two buildings are not what their ONI components say. A solar panel's Charge is
             // the watts it is making (SolarPanel.GetLogicValue: Charge is GenerationRate,
-            // Maximum is PowerGenerated(), what the sun could give it now, and Ratio is
+            // Maximum is PowerGenerated, what the sun could give it now, and Ratio is
             // GenerationEfficiency, how well it is aimed). An ONI panel does not aim and
             // takes all the light that falls on it, so Ratio is 1. A transformer is built in
             // ONI from a Battery and a Generator, and in Stationeers answers neither one's
             // types: Transformer.GetLogicValue has Setting (the output cap), Maximum
             // (OutputMaximum) and Ratio (their quotient). The cap is the transformer's
-            // slider (the game side's Ic10TransformerCap), which the
+            // slider, which the
             // Setting rule above has already taken: written, and clamped to 0..Maximum as
             // Transformer.SetLogicValue clamps it. A transformer with no slider reads its
             // rating and cannot be written.
@@ -765,7 +773,7 @@ namespace Ic10
                 // drives it too. It replaces what the name meant above (the solid logic
                 // valve's On was its enable button, which leaves the valve shut).
                 string name;
-                if (view.PrefabId != null && PortNames.TryGetValue(view.PrefabId, out name))
+                if (view.PrefabId != null && PortNames.TryGetValue(view.BasePrefabId ?? view.PrefabId, out name))
                 {
                     Read(t.ValueOf(name), () => view.LogicInput() != 0.0 ? 1.0 : 0.0);
                     Write(t.ValueOf(name), value => view.SetLogicInput(State(value) ? 1.0 : 0.0));
@@ -1339,7 +1347,7 @@ namespace Ic10
     }
 
     // A building with a Storage, a planter's plot, or both. The storage's items are slots,
-    // in the storage's own order, and its contents by element are what `lr ... Contents`
+    // in the storage's own order, and its contents by element are what `lr... Contents`
     // reads.
     //
     // ONI storage has no fixed slots: there are as many as there are items, the

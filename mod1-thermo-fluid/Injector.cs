@@ -52,7 +52,7 @@ namespace Mod1ThermoFluid
         }
 
         // SIM time, overshoot kept: vanilla's ISim1000ms bucket through DeviceTick (see
-        // DeviceTick.cs). This used to be Update() counting Time.deltaTime and resetting to 0, so
+        // DeviceTick.cs). This used to be Update counting Time.deltaTime and resetting to 0, so
         // the device's throughput followed the frame rate.
         public void Sim1000ms(float dt)
         {

@@ -1,4 +1,4 @@
-// GENERATED from Stationeers' own tables (game build 0.2.6428.27798).
+// GENERATED from Stationeers' own tables (game build.27798).
 // Names and numeric values only: they are the script-facing interface IC10 programs are
 // written against, so a compatible chip has to accept the same spellings and numbers.
 // Not edited by hand.

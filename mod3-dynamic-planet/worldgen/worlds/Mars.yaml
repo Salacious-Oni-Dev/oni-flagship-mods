@@ -1,0 +1,248 @@
+# Mars uses the proven Badlands world skeleton with a different biome mix. Reusing its constraints
+# avoids generation failures caused by unmet subworld counts, empty rings or unsuitable borders.
+# Badlands is a full-size, resource-poor world.
+#
+# The custom SimDLL supplies the atmosphere, day length, surface temperature and CO2 through
+# PlanetProfile and the world environment message; see Mars.cs. This file selects the terrain and
+# sunlight.
+#
+# Rust provides iron oxide, barren granite makes up most of the ground, and frozen CO2 lakes supply
+# dry ice for the day/night cycle. One small water subworld provides a scarce initial supply. There
+# is no jungle, forest or ocean.
+#
+# World generation leaves the surface as vacuum. On the first simulation substep, the planetary
+# boundary fills every cell with a clear path to the sky with 2.47 kPa of CO2. This atmosphere
+# changes temperature through the day and replenishes gas removed by machines.
+name: STRINGS.WORLDS.MARS.NAME
+description: STRINGS.WORLDS.MARS.DESCRIPTION
+asteroidIcon: Asteroid_badlands
+
+worldTraitScale: 1
+# Mars' own name roots, registered by MarsNames.cs. Without this the log says "No name tables
+# provided to generate world name. Using GENERIC" and the planet is called something like
+# Gizmora, which is a fine name for an asteroid and a poor one for a planet.
+nameTables:
+  - MARS
+
+worldsize:
+  X: 256
+  Y: 384
+layoutMethod: PowerTree
+
+# THE TWO FIXED TRAITS ARE THE PLANET'S ASTRONOMY, and the first of them is load-bearing rather
+# than flavour. `sunlightMedLow` is 35000 lux, which is 43.75 % of the 80000 ONI treats as a
+# full sun; real Mars receives 43 % of Earth's irradiance. The framework derives the solar
+# term's W/m^2 from this same number, so the sun that decides whether a solar panel runs is the
+# sun that decides how hard the ground bakes -- one statement about this world, not two.
+# See Mars.cs for the arithmetic that follows from it.
+#
+# Cosmic radiation is high because Mars has no magnetic field and 1 % of Earth's atmospheric
+# column. That one is flavour, but it is true flavour.
+fixedTraits:
+  - sunlightMedLow
+  - cosmicRadiationHigh
+
+# NO METEORS. The season list is empty on purpose: a planet with an atmosphere is not an
+# asteroid being shelled from orbit, and on a world where the colony lands in suits with
+# no dock to refill them, a meteor shower is not a hazard so much as a coin flip. The
+# ASTRONAUT playstyle also hides the meteor-shower setting row, and an empty list here is
+# what makes the two agree -- a hidden setting that still ran was the inconsistency.
+seasons: []
+
+# Mod3 geology pass: every vanilla subworld below is replaced by
+# its Mars counterpart (SandstoneMiniWater->MarsPermafrost, Rust->MarsOxide, RustFrozen->MarsOxideFrozen, CO2Lakes->MarsDryIce,
+# BarrenGranite->MarsBasalt, OilPockets->MarsDeep); same counts, priorities and rules. magma/Bottom stays.
+subworldFiles:
+  # The landing site is OURS, and it is the whole reason the lander comes down on the
+  # surface: the StartLocation tag lives on a subworld's central feature, not on a
+  # coordinate. Klei's SandstoneStart is gone from this world entirely -- it carries the
+  # same tag, so leaving it in as filler would have given the start two candidate
+  # locations and let worldgen pick a sandstone cave instead.
+  - name: subworlds/mars/MarsLandingSite
+  # The start's water is GUARANTEED, not one roll in three. minCount 1
+  # makes WorldLayout.ConvertUnknownCells pick it on the first node that allows it, and only the
+  # ring-1-2 rule below allows it, so it lands within distance 2 of the lander. priority 1 makes
+  # it win that node over Rust's and RustFrozen's minCounts: the candidates come out of a
+  # HashSet, so without it the tie-break order is not this file's order. priority 2, one above
+  # MarsIceNear's: on a seed with ONE ground node in ring 2 the water must win it. A tie is decided by
+  # list order (WorldLayout replaces only on a higher priority or a larger minCount), and
+  # MarsIceNear has ring 3 to fall back on, SandstoneMiniWater does not.
+  - name: subworlds/mars/MarsPermafrost
+    minCount: 1
+    priority: 2
+  - name: subworlds/mars/MarsOxide
+    minCount: 3
+  - name: subworlds/mars/MarsOxideFrozen
+    minCount: 2
+  - name: subworlds/mars/MarsDryIce
+    minCount: 2
+  # Water ice GUARANTEED at ring 2-3. A CO2Lakes copy under
+  # its own name, allowed only by the ring-2-3 rule below, so
+  # its minCount cannot be spent further out. priority 1 beats Rust's minCount 3 and RustFrozen's and
+  # CO2Lakes' minCount 2 (ConvertUnknownCells: priority first, then the larger remaining minCount), and
+  # loses to SandstoneMiniWater's 2. Ring 2 only failed on run #3 seed 3: one ground node in ring 2,
+  # taken by the water, and "Could not guarantee minCount" (WorldLayout).
+  - name: subworlds/mars/MarsIceNear
+    minCount: 1
+    priority: 1
+  - name: subworlds/mars/MarsBasalt
+  - name: subworlds/mars/MarsDeep
+    minCount: 2
+  - name: subworlds/magma/Bottom
+  # Ours, not Klei's, and the only difference is the zone: a Space-zoned subworld makes every
+  # open cell in it read as EXPOSED TO SPACE. See MarsSky.yaml for the one line that decides it.
+  - name: subworlds/mars/MarsSky
+  - name: subworlds/mars/MarsCrust
+
+startSubworldName: subworlds/mars/MarsLandingSite
+# THE START IS A LANDER, NOT A HOLE IN A ROCK. `templates/bases/marsLander.yaml` in this mod;
+# a top-level `templates` directory is recognised by KMod exactly as `worldgen` is, so the
+# name resolves through the same file system Klei's own templates come from. The CHOOSE A
+# PLANET screen reads this same file to state the landing manifest, so what the panel
+# promises and what worldgen places are one file, not two.
+startingBaseTemplate: bases/marsLander
+startingBasePositionHorizontal:
+  min: 0.4
+  max: 0.5
+# HIGH, BECAUSE THE LANDER LANDS. This is a fraction of map height and it puts the start node in
+# the crust rather than in the middle of the rock. `ErodePointToWorldTop` on the landing-site
+# subworld then opens the sky over it. Vanilla's 0.45-0.55 is what buries every ONI colony.
+startingBasePositionVertical:
+  min: 0.80
+  max: 0.86
+
+defaultsOverrides:
+  # Removes the algae check that vanilla applies to a starting world. Mars has none, which is
+  # the point; the same override every Spaced Out start world uses.
+  startingWorldElements: []
+
+# Disable vanilla asteroid traits explicitly. ProcGen.World otherwise defaults to two through four
+# traits, even if no worldTraitRules are listed. SettingsCache.GetRandomTraits checks this flag
+# before choosing traits.
+disableWorldTraits: true
+
+worldTraitRules:
+  - min: 0
+    max: 0
+
+subworldMixingRules:
+  - name: (Mixing1)
+    minCount: 2
+    maxCount: 4
+  - name: (Mixing2)
+    minCount: 2
+    maxCount: 4
+  - name: (Mixing3)
+    minCount: 2
+    maxCount: 4
+  - name: (Mixing4)
+    minCount: 2
+    maxCount: 4
+
+unknownCellsAllowedSubworlds:
+  - tagcommand: Default
+    command: Replace
+    subworldNames:
+      - subworlds/mars/MarsBasalt
+  # Ring-1: the ground the first cycles are dug into.
+  - tagcommand: DistanceFromTag
+    tag: AtStart
+    minDistance: 1
+    maxDistance: 2
+    command: Replace
+    subworldNames:
+      - subworlds/mars/MarsBasalt
+      - subworlds/mars/MarsOxide
+      - subworlds/mars/MarsPermafrost
+  # Ring-2 and out: rust, rock and dry ice.
+  - tagcommand: DistanceFromTag
+    tag: AtStart
+    minDistance: 3
+    maxDistance: 999
+    command: Replace
+    subworldNames:
+      - subworlds/mars/MarsBasalt
+      - subworlds/mars/MarsOxide
+      - subworlds/mars/MarsOxideFrozen
+      - subworlds/mars/MarsDryIce
+      - (Mixing1)
+      - (Mixing2)
+      - (Mixing3)
+      - (Mixing4)
+  # Water ice within reach. Rings 2-3 also allow MarsIceNear, and only they
+  # do, so its minCount 1 lands there. After the ring-3+ Replace above, which would otherwise drop it
+  # from ring 3. The canary had RustFrozen at ring 2 instead, allowed but not guaranteed:
+  # Rust's larger minCount won both ring-2 Rust nodes. RustFrozen stays ring 3+.
+  - tagcommand: DistanceFromTag
+    tag: AtStart
+    minDistance: 2
+    maxDistance: 3
+    command: UnionWith
+    subworldNames:
+      - subworlds/mars/MarsIceNear
+  # Core
+  - tagcommand: AtTag
+    tag: AtDepths
+    command: Replace
+    subworldNames:
+      - subworlds/magma/Bottom
+  # Above core
+  - tagcommand: DistanceFromTag
+    tag: AtDepths
+    minDistance: 1
+    maxDistance: 2
+    command: Replace
+    subworldNames:
+      - subworlds/mars/MarsBasalt
+      - subworlds/mars/MarsDeep
+  # Space. Left empty on purpose -- the planet fills it. See the header.
+  - tagcommand: AtTag
+    tag: AtSurface
+    command: Replace
+    subworldNames:
+      - subworlds/mars/MarsSky
+  # The crust the sun actually lands on.
+  - tagcommand: DistanceFromTag
+    tag: AtSurface
+    minDistance: 1
+    maxDistance: 2
+    command: Replace
+    subworldNames:
+      - subworlds/mars/MarsCrust
+
+# NO GEYSERS, NO RUINS, NO WILDLIFE. Mars declares no template rules at all, and
+# Mars.cs registers the world as barren so that the rules inside Klei's own rust and
+# granite subworlds -- which this world reuses for its terrain -- do not place theirs
+# either. A planet whose resources come out of its atmosphere and its rock is the point;
+# a geyser handing over water for free is the thing.md calls a magic resource
+# source. The starting lander is unaffected: it is placed by a different call.
+
+
+# THE ONE EXCEPTION: TWO BURIED CRYO PODS.
+# Mars has no Printing Pod and the trader sells only bionics, so these are the human duplicants a
+# colony can find. Klei's own Distress Signal pods (expansion1 worldgen/traits/DistressSignal.yaml),
+# two of the three, never the same one twice. The barren rule above still declines every template rule,
+# so MarsCryoPods.cs applies only this one, after the declined pass. DistanceFromTag AtSurface 3+ is
+# below the MarsCrust band (distance 1-2 above) and so under the regolith the surface pass writes; the
+# landing site is NoGlobalFeatureSpawning. The vanilla trait's filter is otherwise kept.
+worldTemplateRules:
+  - names:
+      - expansion1::poi/traits/cryopod1
+      - expansion1::poi/traits/cryopod2
+      - expansion1::poi/traits/cryopod3
+    listRule: GuaranteeSome
+    someCount: 2
+    allowExtremeTemperatureOverlap: true # Has absyssalite border
+    allowedCellsFilter:
+      - command: Replace
+        tagcommand: DistanceFromTag
+        tag: AtSurface
+        minDistance: 3
+        maxDistance: 999
+      - command: ExceptWith
+        tagcommand: AtTag
+        tag: NoGlobalFeatureSpawning
+      - command: ExceptWith
+        temperatureRanges:
+          - VeryHot
+          - ExtremelyHot

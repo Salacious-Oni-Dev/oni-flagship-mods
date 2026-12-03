@@ -58,7 +58,8 @@ namespace Mod2MatterEnvironment
         internal const string Id = "PhysicalCampfire";
 
         /// <summary>This building's own art: a log pile drawn for it, packed into
-        /// <c>anim/assets/PhysicalCampfire</c>.</summary>
+        /// <c>anim/assets/PhysicalCampfire</c>. See that directory's README for where it came
+        /// from and how it was packed.</summary>
         internal const string Kanim = "PhysicalCampfire_kanim";
 
         /// <summary>What the building wore before it had art of its own. Kept only as a fallback
@@ -166,7 +167,7 @@ namespace Mod2MatterEnvironment
             return PowerKW * 1000f / row.HeatingValueJPerKg;
         }
 
-        /// <summary>How far a burn reaches for oxygen, cells.</summary>
+        /// <summary>How far a burn reaches for oxygen, cells (the SMOKE rig's value).</summary>
         public static byte OxygenRadius = 4;
 
         /// <summary>After going out for want of air, the wait before a relight is asked for, game s.

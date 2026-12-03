@@ -23,23 +23,23 @@ namespace Mod1ThermoFluid
     ///
     /// THE CYCLE, using Water/Steam as the working fluid:
     ///
-    ///   Evaporator tank (low pressure, sits in the room to be COOLED)
-    ///     holds mostly liquid Water. At low pressure the curve's crossing point drops below the
-    ///     room's ambient temperature, so ApplyPhaseChange boils it to Steam, paying the latent
-    ///     heat cost out of the tank's own temperature -- which then conducts colder than the
-    ///     room via ElementChunkFacade, pulling heat OUT of the room.
-    ///   CompressorLinkComponent
-    ///     pulls Steam out of the evaporator (TryRemoveMass) and pushes it into the condenser
-    ///     (AddMass) -- AddMass's AdiabaticFillTemperature blend is the compression heat.
-    ///   Condenser tank (high pressure, sits in the room that REJECTS heat)
-    ///     holds hot, high-pressure Steam. At high pressure the curve's crossing point rises above
-    ///     the tank's own temperature, so ApplyPhaseChange condenses it back to Water, RELEASING
-    ///     the latent heat into the tank -- which then conducts hotter than its room, pushing
-    ///     heat INTO that room.
-    ///   ExpansionValveComponent
-    ///     pulls Water back out of the condenser and returns it to the evaporator, closing the
-    ///     loop. Arriving in the evaporator's low-pressure tank is what lets the curve threshold
-    ///     drop back below ambient so ApplyPhaseChange boils it again.
+    /// Evaporator tank (low pressure, sits in the room to be COOLED)
+    /// holds mostly liquid Water. At low pressure the curve's crossing point drops below the
+    /// room's ambient temperature, so ApplyPhaseChange boils it to Steam, paying the latent
+    /// heat cost out of the tank's own temperature -- which then conducts colder than the
+    /// room via ElementChunkFacade, pulling heat OUT of the room.
+    /// CompressorLinkComponent
+    /// pulls Steam out of the evaporator (TryRemoveMass) and pushes it into the condenser
+    /// (AddMass) -- AddMass's AdiabaticFillTemperature blend is the compression heat.
+    /// Condenser tank (high pressure, sits in the room that REJECTS heat)
+    /// holds hot, high-pressure Steam. At high pressure the curve's crossing point rises above
+    /// the tank's own temperature, so ApplyPhaseChange condenses it back to Water, RELEASING
+    /// the latent heat into the tank -- which then conducts hotter than its room, pushing
+    /// heat INTO that room.
+    /// ExpansionValveComponent
+    /// pulls Water back out of the condenser and returns it to the evaporator, closing the
+    /// loop. Arriving in the evaporator's low-pressure tank is what lets the curve threshold
+    /// drop back below ambient so ApplyPhaseChange boils it again.
     ///
     /// Net result: the evaporator room cools, the condenser room warms, and the energy moved is
     /// conserved end to end.
@@ -58,12 +58,12 @@ namespace Mod1ThermoFluid
     /// space and parks it on its freezing clamp. Stationeers is immune structurally, and the legs
     /// follow its shape:
     ///
-    ///   | Stationeers site                                      | here      |
-    ///   |-------------------------------------------------------|-----------|
-    ///   | AtmosphereHelper.MoveRegulatedGas, Downstream          | ported    |
-    ///   | AtmosphereHelper.DrainLiquids, TotalVolumeLiquids / 2  | ported    |
-    ///   | StateChangeDevice.PressurePerTick as a CEILING         | ported    |
-    ///   | the clamped evaporation temperature                    | matched   |
+    /// | Stationeers site | here |
+    /// |-------------------------------------------------------|-----------|
+    /// | AtmosphereHelper.MoveRegulatedGas, Downstream | ported |
+    /// | AtmosphereHelper.DrainLiquids, TotalVolumeLiquids / 2 | ported |
+    /// | StateChangeDevice.PressurePerTick as a CEILING | ported |
+    /// | the clamped evaporation temperature | matched |
     ///
     /// Neither leg carries a number derived from a latent heat, so a change to the material
     /// tables does not re-tune the loop.
@@ -135,8 +135,8 @@ namespace Mod1ThermoFluid
         // THE SUCTION REGULATOR, the shape of AtmosphereHelper.MoveRegulatedGas (Stationeers),
         // RegulatorType.Downstream, which its Evaporation Chamber drives its gas-out leg through:
         //
-        //     if (input.PressureGassesAndLiquids <= setting) { return; }
-        //     moleQuantity = Min(IdealGas.Quantity(inputPressure - setting, ...), val);
+        // if (input.PressureGassesAndLiquids <= setting) { return; }
+        // moleQuantity = Min(IdealGas.Quantity(inputPressure - setting,...), val);
         //
         // a HARD FLOOR at the setpoint, and a moved quantity that is the pressure EXCESS rather
         // than a quota -- so the transfer is asymptotic to the setpoint and the chamber can never
@@ -154,7 +154,7 @@ namespace Mod1ThermoFluid
         // A plain MonoBehaviour is not registered with SimAndRenderScheduler the way a
         // KMonoBehaviour is (KMonoBehaviour.Spawn), so it registers itself. OnEnable/OnDisable,
         // not Start/OnDestroy: work runs exactly while the component is enabled, which is when the
-        // Update() this replaces ran.
+        // Update this replaces ran.
         private bool tickRegistered;
 
         private void OnEnable()
@@ -176,7 +176,7 @@ namespace Mod1ThermoFluid
         }
 
         // SIM time, overshoot kept: vanilla's ISim1000ms bucket through DeviceTick (see
-        // DeviceTick.cs). This used to be Update() counting Time.deltaTime and resetting to 0, so
+        // DeviceTick.cs). This used to be Update counting Time.deltaTime and resetting to 0, so
         // the device's throughput followed the frame rate.
         public void Sim1000ms(float dt)
         {
@@ -275,8 +275,8 @@ namespace Mod1ThermoFluid
         // THE RETURN REGULATOR, from a different Stationeers site because Stationeers uses a
         // different shape on this side. Its Condensation Chamber drains its liquid with
         //
-        //     AtmosphereHelper.DrainLiquids(source, destination,
-        //         RocketMath.Min(source.TotalVolumeLiquids / 2.0, Chemistry.PipeVolume));
+        // AtmosphereHelper.DrainLiquids(source, destination,
+        // RocketMath.Min(source.TotalVolumeLiquids / 2.0, Chemistry.PipeVolume));
         //
         // -- HALF of whatever the source is actually holding, capped by one pipe volume. That is
         // proportional and therefore asymptotic: the drain cannot empty the condenser, and it
@@ -289,7 +289,7 @@ namespace Mod1ThermoFluid
         /// The ceiling on the proportional drain, standing in for Stationeers'
         /// <c>Chemistry.PipeVolume</c> (10 L) in a model whose tanks are sized in kilograms rather
         /// than litres. Like that one it is expected not to bind in normal running -- the
-        /// condenser holds a fraction of a kilogram of condensate -- and exists so a
+        /// condenser holds a fraction of a kilogram of condensate in this rig -- and exists so a
         /// single tick can never move an unbounded amount.
         /// </summary>
         private const float MaxReturnKgPerSecond = 0.05f;
@@ -336,7 +336,7 @@ namespace Mod1ThermoFluid
         }
 
         // SIM time, overshoot kept: vanilla's ISim1000ms bucket through DeviceTick (see
-        // DeviceTick.cs). This used to be Update() counting Time.deltaTime and resetting to 0, so
+        // DeviceTick.cs). This used to be Update counting Time.deltaTime and resetting to 0, so
         // the device's throughput followed the frame rate.
         public void Sim1000ms(float dt)
         {
@@ -387,8 +387,8 @@ namespace Mod1ThermoFluid
             // temperature, part of it flashes to vapour and the rest arrives at the saturation
             // temperature of the pressure it arrived at. Equating enthalpy across the restriction,
             //
-            //     m*cp*T_in  =  m*cp*T_sat  +  x*m*L
-            //     x          =  cp * (T_in - T_sat) / L
+            // m*cp*T_in = m*cp*T_sat + x*m*L
+            // x = cp * (T_in - T_sat) / L
             //
             // gives the flash fraction x directly. The sensible heat the old code dumped into the
             // cold room is exactly the term that now becomes latent heat of the flashed vapour --

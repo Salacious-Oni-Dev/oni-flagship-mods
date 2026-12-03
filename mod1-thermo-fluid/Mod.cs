@@ -10,14 +10,16 @@ namespace Mod1ThermoFluid
     /// Mod 1 -- Physical Thermodynamics + Fluid Dynamics. Everything here goes through the
     /// public OniFramework API; see Patches.cs for the per-load setup.
     ///
-    /// UserMod2's own OnLoad already calls Harmony.PatchAll() against this assembly, so the
-    /// override below exists only for what PatchAll cannot do.
+    /// The override below applies this assembly's [HarmonyPatch] classes through
+    /// PatchTable.Register and does what an attribute patch cannot.
     /// </summary>
     public class Mod : UserMod2
     {
         public override void OnLoad(Harmony harmony)
         {
-            base.OnLoad(harmony);
+
+            // Player options (mod1-options.json beside this dll), read before any patch consults one.
+            Mod1Options.Load(path);
 
             // The framework API level this mod was built against, checked BEFORE anything
             // composes. Against an older framework the first call into a missing surface fails as
@@ -33,7 +35,39 @@ namespace Mod1ThermoFluid
             // Deliberately does not return early on false: Require only reports, and a skew may
             // touch one surface out of the many below, so bailing here would cost every mechanic
             // for the sake of one. The error is logged loudly by Require itself.
-            OniFramework.FrameworkVersion.Require(0, 2, "Mod1ThermoFluid");
+            OniFramework.FrameworkVersion.Require(0, 3, "Mod1ThermoFluid");
+            OniFramework.LibraryVersion.Require(1, 4, "Mod1ThermoFluid");
+            // The patch table applies this assembly's [HarmonyPatch] classes under Klei's Harmony id
+            // for this mod, so Klei's crash report still names the mod for a method it patched. A
+            // class whose target is gone is logged MISSING and skipped.
+            OniFramework.PatchTable.Register(assembly, harmony);
+
+            // The gas overlay's per-strip overrides: a callback FIELD from 761015, a method before it, so
+            // they cannot be attributed patches (PropertyTexturesStripHooks).
+            PropertyTexturesStripHooks.Install(harmony);
+
+            // The framework-event hooks (see each Hook). All
+            // subscribe here, before Db.Initialize and GeneratedBuildings run.
+            Db_Initialize_AirPhysiology.Hook();
+            SteamRoom.Db_Initialize_AddSteamRoomEffect.Hook();
+            SteamRoom.SaunaConfig_CreateBuildingDef_NoOutlet.Hook();
+            SteamRoom.SaunaConfig_ConfigureBuildingTemplate_Vent.Hook();
+            SodaFountainConfig_ConfigureBuildingTemplate_Carbonation.Hook();
+            LogicElementSensorGasConfig_DoPostConfigureComplete.Hook();
+            GasVentConfig_DoPostConfigureComplete.Hook();
+            GasConduitBridgeConfig_DoPostConfigureComplete.Hook();
+            GasPumpConfig_DoPostConfigureComplete.Hook();
+            GasReservoirConfig_DoPostConfigureComplete.Hook();
+            LiquidPumpConfig_DoPostConfigureComplete.Hook();
+            LiquidReservoirConfig_DoPostConfigureComplete.Hook();
+            PetroleumGeneratorConfig_DoPostConfigureComplete.Hook();
+            GeneratedBuildings_LoadGeneratedBuildings_PipeMatter.Hook();
+            Game_OnSpawn.Hook();
+            Game_Update.Hook();
+            Game_Update_PromoteRoom.Hook();
+            CO2Manager_SpawnBreath_AirPhysiology.Hook();
+            SimMessages_AddRemoveSubstance_PollutedOxygen.Hook();
+            MixtureOverlayRegistration.Hook();
 
             // The Steam Room room type. Registered here, in OnLoad, because the framework adds it
             // to Klei's room types when the database is built.
@@ -121,8 +155,7 @@ namespace Mod1ThermoFluid
             // it activates LoadScreen, which spends about 12 s in WorldGen.LoadSettings before an
             // automated run can hand off to AutoResumeSaveFile.
             //
-            // Install() is a no-op unless this is a DEVELOPMENT install (a DevData directory
-            // beside OxygenNotIncluded_Data), so a player's own
+            // Install is a no-op unless this is a DEVELOPMENT install, so a player's own
             // migration prompt is never touched -- stranding real saves in an old layout would
             // be far worse than a dialog. Outside the --mod1-vanillaheat return below for the
             // same reason as the watermark: it must be true of every launch, control arm
@@ -142,7 +175,7 @@ namespace Mod1ThermoFluid
             // EqualizeLiquidNetwork take over, re-applied on each of those calls so it follows the
             // run through every rebuild:
             //
-            //   Mix   -- heat exchange between neighbouring conduits after each 200 ms update, at
+            //   Mix -- heat exchange between neighbouring conduits after each 200 ms update, at
             //            ManagedRunMixFraction's default of 0.25, the sim's cap. Neighbour to
             //            neighbour rather than one temperature per run, so a run that crosses both
             //            rooms of a heat pump keeps its gradient between equalises. The equalise
@@ -178,13 +211,6 @@ namespace Mod1ThermoFluid
                 | OniFramework.ConduitNetworkPolicy.Convection;
             OniFramework.SimConduitNetworks.Install(harmony);
 
-            // The blank-canvas world generator (OniFramework.BlueprintWorld). Installing it only
-            // patches SaveLoader.LoadFromWorldGen; that prefix returns straight to vanilla unless a
-            // rig has armed a blueprint, so this changes nothing about an ordinary load. Outside
-            // the --mod1-vanillaheat return below because it is scenario construction, not a heat
-            // rule -- a control arm still needs to be able to build the same scenario.
-            BlueprintWorld.Install(harmony);
-
             // The Condensation Valve and Purge Valve: display strings and build-menu entries.
             // The BuildingDefs themselves need no registration -- GeneratedBuildings scans every
             // loaded assembly for IBuildingConfig -- but the strings table and the plan screen are
@@ -195,12 +221,24 @@ namespace Mod1ThermoFluid
             PipeRadiators.Install();
             PhaseChambers.Install();
             AirHandling.Install();
+            ChlorAlkaliCellConfig.Install();
             ActiveVentConfig.Install();
 
             // The Dissolved Gas Sensor: the instrument that makes dissolved gas readable from
             // inside the game. Same treatment as the valves above -- the
             // BuildingDef registers itself, the strings and the plan screen do not.
             DissolvedGasSensorStrings.Install();
+
+            // Register the Gas and Liquid Pipe Pressure Sensors used to automate the series pump in
+            // the liquefaction cascade.
+            PipePressureSensorStrings.Install();
+
+            // Register the liquid and gas Direct Heat Exchangers used to couple stages of the
+            // liquefaction cascade.
+            DirectHeatExchangers.Install();
+
+            // Register the Dewar Wall, the zero-conduction shell for cryogenic stores.
+            DewarWallConfig.Install();
 
             // ...and the one patch that lets a VANILLA Soda Fountain serve carbonated water:
             // vanilla's readiness test can only see a loose chunk of carbon dioxide, and
@@ -209,17 +247,20 @@ namespace Mod1ThermoFluid
             // `[HarmonyPatch]` cannot name.
             SodaFountainStates_IsReady_Dissolved.Install(harmony);
 
+            // Text-only extension; the framework owns suppression and recorder lifetime.
+            DemoNarrator.HoverProvider = HoverTextDrawer_EndDrawing.NarratorLines;
+
             // The framework owns the one prefix on HoverTextDrawer.EndDrawing, so several mods can
             // share the hover card; this registers Mod 1's gas/liquid-tank and pipe/
             // gas-mixture readout as one section on it. See HoverPatch.cs.
             OniFramework.HoverCard.Install(harmony);
             HoverTextDrawer_EndDrawing.Install();
 
-            // THE TWO MIXTURE OVERLAYS' own hover section -- the exact per-species breakdown of
-            // the cell under the cursor, drawn only while one of those overlays is open. The
-            // overlays themselves need no install: their four registration points are ordinary
-            // attributed Harmony patches (MixtureOverlayModes.cs) and PatchAll has already found
-            // them by the time this runs.
+            // Install the mixture overlays' hover section, which displays the cell's per-species
+            // breakdown only while a mixture overlay is open. MixtureOverlayModes registers the
+            // modes through OverlayRegistry separately. This hover registration does not depend on
+            // this assembly's patches already being applied: PatchTable.Register queues those for
+            // the Library's OnAllModsLoaded.
             MixtureOverlays.InstallHoverSection();
 
             // CONTROL ARM FOR A HEAT A/B (--mod1-vanillaheat). Skips all
@@ -265,7 +306,8 @@ namespace Mod1ThermoFluid
             // than its maxMass).
             string[] launchArgs = System.Environment.GetCommandLineArgs();
 
-            if (System.Array.IndexOf(launchArgs, "--mod1-hydrostatics") >= 0)
+            if (System.Array.IndexOf(launchArgs, "--mod1-hydrostatics") >= 0
+                || System.Array.IndexOf(launchArgs, "--mod1-hydro") >= 0)
             {
                 OniFramework.Hydrostatics.InstallVentPatch(harmony);
                 OniFramework.SimExtRegistrar.Opening += () =>

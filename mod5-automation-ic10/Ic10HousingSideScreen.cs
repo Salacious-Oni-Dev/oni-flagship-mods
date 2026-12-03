@@ -11,17 +11,17 @@ namespace Mod5AutomationIc10
     // The IC Housing in ONI's own details panel: what a player sets on a housing without
     // writing code.
     //
-    //   status       running / switched off / no power / the error and its line
-    //   d0..d5       each socket's label and building, with
-    //                  <  >   Stationeers' screwdriver on the housing's six buttons
+    //   status running / switched off / no power / the error and its line
+    //   d0..d5 each socket's label and building, with
+    //                  < > Stationeers' screwdriver on the housing's six buttons
     //                         (CircuitHousing.InteractWith -> Logicable._TryGetNextLogicDevice
     //                         -> _GetNext with allowNull): a plain press steps to the next
     //                         building on the cable in name order and wraps, never to none;
     //                         the other way steps back, and back from the first is none, and
     //                         back from none is the last
-    //                  Link   the link tool
-    //                  Clear  none
-    //   Edit program the program window (Ic10Editor, stage 2)
+    //                  Link the link tool
+    //                  Clear none
+    //   Edit program the program window 
     //
     // Built in code as OniFramework's BuildingPaintSideScreen is, and registered the same way
     // (DetailsScreen.sideScreens, a private list every mod with a side screen reaches by
@@ -40,7 +40,7 @@ namespace Mod5AutomationIc10
         private readonly TextMeshProUGUI[] socketText = new TextMeshProUGUI[Ic10Housing.SocketCount];
         private float nextRefresh;
 
-        // The housing shown, and a socket row's text, for tests.
+        // The housing shown, and a socket row's text, for the self-test.
         public Ic10HousingBuilding Target
         {
             get { return target; }
@@ -281,51 +281,14 @@ namespace Mod5AutomationIc10
         // Registration.
         // ---------------------------------------------------------------------------------
 
-        private static Ic10HousingSideScreen prefab;
+        // Registered through OniFramework.SideScreens, which
+        // makes the inactive DontDestroyOnLoad prefab and adds it to each DetailsScreen's list;
+        // was a DetailsScreen.OnPrefabInit postfix here and in the other two side screens.
+        public static bool Registered => OniFramework.SideScreens.IsRegistered<Ic10HousingSideScreen>();
 
-        public static bool Registered { get; private set; }
-
-        [HarmonyPatch(typeof(DetailsScreen), "OnPrefabInit")]
-        public static class Install
+        internal static void Hook()
         {
-            public static void Postfix(DetailsScreen __instance)
-            {
-                try
-                {
-                    if (prefab == null)
-                    {
-                        GameObject go = new GameObject("Ic10HousingSideScreen", typeof(RectTransform));
-                        go.SetActive(false);
-                        UnityEngine.Object.DontDestroyOnLoad(go);
-                        prefab = go.AddComponent<Ic10HousingSideScreen>();
-                        prefab.ContentContainer = go;
-                        prefab.BuildUi();
-                    }
-                    List<DetailsScreen.SideScreenRef> screens =
-                        AccessTools.Field(typeof(DetailsScreen), "sideScreens")?.GetValue(__instance) as List<DetailsScreen.SideScreenRef>;
-                    if (screens == null)
-                    {
-                        Mod5Log.Warn("side screen: DetailsScreen.sideScreens is not a List<SideScreenRef>; the housing keeps its menu button only");
-                        return;
-                    }
-                    if (screens.Exists(s => s != null && s.screenPrefab is Ic10HousingSideScreen))
-                    {
-                        return;
-                    }
-                    screens.Add(new DetailsScreen.SideScreenRef
-                    {
-                        name = "Ic10HousingSideScreen",
-                        screenPrefab = prefab,
-                        offset = Vector2.zero,
-                        tab = DetailsScreen.SidescreenTabTypes.Config,
-                    });
-                    Registered = true;
-                }
-                catch (Exception e)
-                {
-                    Mod5Log.Warn("side screen could not register: " + e.Message + "; the housing keeps its menu button only");
-                }
-            }
+            OniFramework.SideScreens.Register<Ic10HousingSideScreen>("Ic10HousingSideScreen", s => s.BuildUi());
         }
     }
 }

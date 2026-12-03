@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Mod5AutomationIc10
 {
     // A power transformer's output cap: the most watts it passes, set by the player on a
-    // slider or by a chip through Setting. Owner.
+    // slider or by a chip through Setting..
     //
     // This is Stationeers' Transformer.Setting: its GetGeneratedPower is
     // Min(Setting, InputNetwork.PotentialLoad), and Setting is clamped to 0..OutputMaximum.
@@ -47,7 +47,7 @@ namespace Mod5AutomationIc10
             }
         }
 
-        // Generator.WattageRating: Stationeers' OutputMaximum.
+        // Generator.WattageRating: the corresponding OutputMaximum in Stationeers.
         public float Rating
         {
             get { return Transformer != null ? Transformer.WattageRating : 0f; }
@@ -181,5 +181,5 @@ namespace Mod5AutomationIc10
     // outputTransformers, never under generators, so CircuitManager's generated-watts sums
     // never count it, and a postfix there could only take watts off the real generators of a
     // circuit a capped transformer also fed. A chip's PowerPotential counts transformers
-    // itself (Ic10OniViews.CircuitWatts).
+    // itself.
 }

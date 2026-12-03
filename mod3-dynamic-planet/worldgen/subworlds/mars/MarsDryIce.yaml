@@ -1,0 +1,18 @@
+# Mod3: buried dry ice and water ice (replaces frozen/CO2Lakes; liquid CO2 cannot stand at Mars pressure).
+# No life tags, features or POI templates: new life comes by Mod 4 trade.
+biomeNoise: noise/subworldFrozen
+temperatureRange: VeryCold
+density:
+  min: 10
+  max: 20
+avoidRadius: 20.0
+minChildCount: 4
+sampleBehaviour: PoissonDisk
+biomes:
+  - name: biomes/Mars/DryIce
+    weight: 1
+tags:
+  - IgnoreCaveOverride
+  - MarsDryIce
+borderOverride: marsBasalt
+zoneType: FrozenWastes

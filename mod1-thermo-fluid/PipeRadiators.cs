@@ -12,15 +12,15 @@ namespace Mod1ThermoFluid
     /// Four buildings, two pairs. Each pair is a vanilla Radiant Pipe with one of Stationeers'
     /// radiator prefabs' numbers attached:
     ///
-    ///   CONVECTION RADIATOR (`PipeRadiator`, ConvectionFactor 1, RadiationFactor 0.75, 1.05 m^2)
-    ///     -- 105 W/K into a room at one atmosphere, which is roughly five hundred times what a
-    ///     copper Radiant Pipe reaches a gas cell with through Klei's conduction. It is the
-    ///     building for dumping heat into air, and it falls off with the room's pressure exactly
-    ///     as Stationeers' does, because the sim scales it by the cell's HeatExchangeRatio().
+    /// CONVECTION RADIATOR (`PipeRadiator`, ConvectionFactor 1, RadiationFactor 0.75, 1.05 m^2)
+    /// -- 105 W/K into a room at one atmosphere, which is roughly five hundred times what a
+    /// copper Radiant Pipe reaches a gas cell with through Klei's conduction. It is the
+    /// building for dumping heat into air, and it falls off with the room's pressure exactly
+    /// as Stationeers' does, because the sim scales it by the cell's HeatExchangeRatio.
     ///
-    ///   RADIATOR PANEL (`PipePanelRadiator`, ConvectionFactor 0.2, RadiationFactor 3, 1.15 m^2)
-    ///     -- a quarter of the convection and four times the radiation. Nearly useless in air,
-    ///     and in vacuum the only thing in the game that sheds heat at a useful rate.
+    /// RADIATOR PANEL (`PipePanelRadiator`, ConvectionFactor 0.2, RadiationFactor 3, 1.15 m^2)
+    /// -- a quarter of the convection and four times the radiation. Nearly useless in air,
+    /// and in vacuum the only thing in the game that sheds heat at a useful rate.
     ///
     /// A DEVICE CLAMPED ONTO A PIPE, NOT A PIPE. Stationeers' own pipe radiators are pipe-mounted
     /// devices with no internal volume: the network's own atmosphere is what they exchange with
@@ -45,14 +45,14 @@ namespace Mod1ThermoFluid
     ///
     /// THE CHAIN A RADIATOR ACTUALLY RUNS, and each link is somewhere different:
     ///
-    ///   pipe contents -> radiator   <see cref="PipeRadiatorExchange"/>, this file. A direct
-    ///                               conduit-updater term on the shared cell, using Klei's own
-    ///                               exchange math from `ContactConductivePipeBridge`.
-    ///   radiator -> cell            OniFramework.Convection, the SimDLL term: 100 W/(m^2 K) x
-    ///                               area x factor x the CELL's ratio. Zero in vacuum.
-    ///   radiator -> space           OniFramework.Radiation, Stefan-Boltzmann against the
-    ///                               environment temperature, and only where the cell is empty
-    ///                               enough to be transparent. Zero in a full room.
+    /// pipe contents -> radiator <see cref="PipeRadiatorExchange"/>, this file. A direct
+    /// conduit-updater term on the shared cell, using Klei's own
+    /// exchange math from `ContactConductivePipeBridge`.
+    /// radiator -> cell OniFramework.Convection, the SimDLL term: 100 W/(m^2 K) x
+    /// area x factor x the CELL's ratio. Zero in vacuum.
+    /// radiator -> space OniFramework.Radiation, Stefan-Boltzmann against the
+    /// environment temperature, and only where the cell is empty
+    /// enough to be transparent. Zero in a full room.
     ///
     /// So the two outlets hand over to each other as the room empties, and a radiator in a
     /// half-vacuum gets part of each.
@@ -83,15 +83,15 @@ namespace Mod1ThermoFluid
         internal const string LiquidPanelId = "LiquidConduitRadiatorPanel";
 
         // Stationeers' prefab numbers. The class supplies the factors, the prefab the area.
-        /// <summary>
-        /// `PipeRadiator.ConvectionFactor` (Stationeers) is 1. This is FOUR TIMES that, and the
-        /// departure is deliberate: the radiator should be the clear winner over a Radiant Pipe.
-        ///
-        /// Stationeers' number is calibrated against Stationeers' own pipes, which convect at
-        /// 0.48 W/K; ONI's Radiant Pipe reaches a 1 kg/cell room at about 95 W/K through Klei's
-        /// conduction, measured on the RADIATOR rig. Carrying the factor over unchanged made the
-        /// radiator a 1.26x building, which is not a building anybody would go and unlock.
-        /// </summary>
+        // <summary>
+        // `PipeRadiator.ConvectionFactor` (Stationeers) is 1. This is FOUR TIMES that, and the
+        // departure is deliberate: the radiator should be the clear winner over a Radiant Pipe.
+        //
+        // Stationeers' number is calibrated against Stationeers' own pipes, which convect at
+        // 0.48 W/K; ONI's Radiant Pipe reaches a 1 kg/cell room at about 95 W/K through Klei's
+        // conduction, measured on the RADIATOR rig. Carrying the factor over unchanged made the
+        // radiator a 1.26x building, which is not a building anybody would go and unlock.
+        // </summary>
         private const float ConvectionRadiatorFactor = 4f;       // 4x PipeRadiator.ConvectionFactor
         private const float ConvectionRadiatorRadiation = 0.75f; // PipeRadiator.RadiationFactor
         private const float GasRadiatorAreaM2 = 1.053f;          // StructurePipeRadiator

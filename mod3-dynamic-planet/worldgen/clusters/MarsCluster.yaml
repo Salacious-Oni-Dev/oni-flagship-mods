@@ -1,0 +1,83 @@
+# Mars is the starting world of this cluster. Colonies face its hostile environment from the first
+# cycle rather than reaching it through the vanilla progression.
+#
+# The single worldPlacements entry is also the startWorldIndex target.
+#
+# KMod maps this mod directory onto StreamingAssets when loading Content.LayerableFiles. Its
+# top-level worldgen directory enables that content, allowing
+# ProcGen.ClusterLayouts.UpdateClusterCache to discover this file under worldgen/clusters without a
+# patch.
+name: STRINGS.CLUSTER_NAMES.MARS.NAME
+description: STRINGS.CLUSTER_NAMES.MARS.DESCRIPTION
+# The vanilla welcome dialog reads this Mars-specific text; see MarsIntro.cs.
+welcomeMessage: STRINGS.CLUSTER_NAMES.MARS.WELCOME
+coordinatePrefix: MARS
+
+# Mars' own destination category, reached by the ASTRONAUT card on the GAME MODE screen rather
+# than by any of Klei's asteroid-style buttons. It MUST equal
+# `Mod3DynamicPlanet.AstronautPlaystyle.ClusterCategory`; disagree and the destination screen is
+# empty, because the filter is an equality test and nothing else would complain.
+#
+# 100 IS NOT A NAMED MEMBER OF `ProcGen.ClusterLayout.ClusterCategory`, AND THAT IS FINE.
+# The enum names four values, and the field has exactly two readers in the whole game:
+# `ClusterCategorySelectionScreen.OnSpawn`, which counts the `Special` ones, and
+# `DestinationSelectPanel.UpdateDisplayedClusters`, which compares the field against
+# `(ClusterCategory)ChosenClusterCategorySetting` -- an int the game itself stores unboxed. Both
+# are integer comparisons and the value never reaches a save.
+#
+# It parses because Klei's YAML reader sends enum scalars to `Enum.Parse(type, text, true)`
+# (`YamlDotNet.Serialization.NodeDeserializers.ScalarNodeDeserializer`), and `Enum.Parse` takes a
+# numeric string and returns that underlying value whether or not a member carries the name.
+clusterCategory: 100
+requiredDlcIds: [EXPANSION1_ID]
+menuOrder: 50
+disableStoryTraits: true
+# The Mars victory's cluster tag (Mod3DynamicPlanet.MarsVictory.ClusterTag): the Colony Summary lists it only here.
+clusterTags:
+  - MarsCluster
+
+numRings: 12
+startWorldIndex: 0
+worldPlacements:
+  - world: worlds/Mars
+    buffer: 2
+    locationType: StartWorld
+    allowedRings:
+      min: 0
+      max: 0
+
+poiPlacements:
+  # Earth, "home": the arc's one destination and its end. A space POI,
+  # not a world (EarthHome.cs makes the prefab, reveals its hex and takes a craft that reaches it home). Rings 4-5
+  # keep it inside a full lander's reach and nearer than the tear.
+  - pois:
+      - MarsEarthHome
+    numToSpawn: 1
+    avoidClumping: false
+    allowedRings:
+      min: 4
+      max: 5
+
+  # The tear, so the cluster is structurally a Spaced Out cluster rather than a dead end.
+  # Milestone 1 does not need it reached; a cluster that could never be finished is a
+  # different claim from one whose planet is the subject.
+  - pois:
+      - TemporalTear
+    numToSpawn: 1
+    avoidClumping: false
+    allowedRings:
+      min: 8
+      max: 11
+
+  # Deliberately spare..md asks that trivial resource acquisition be reconsidered once
+  # the atmosphere itself is a resource, and Mars' whole design constraint is that it has CO2
+  # and almost nothing else.
+  - pois:
+      - HarvestableSpacePOI_RockyAsteroidField
+      - HarvestableSpacePOI_MetallicAsteroidField
+      - HarvestableSpacePOI_IceAsteroidField
+    numToSpawn: 3
+    canSpawnDuplicates: false
+    allowedRings:
+      min: 3
+      max: 7

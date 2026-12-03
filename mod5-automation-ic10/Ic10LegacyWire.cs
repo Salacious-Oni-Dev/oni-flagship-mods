@@ -3,17 +3,10 @@ using HarmonyLib;
 
 namespace Mod5AutomationIc10
 {
-    // The data cable is to replace ONI's automation wire; until it does, the two coexist and
-    // the wire stays as the legacy path, for A/B testing. So a
-    // building that is a device on a data network counts as connected: the "No Automation
-    // Wire Connected" warning that a sensor's or gate's port raises when no wire reaches it
-    // (LogicPorts.ShowMissingWireIcon, ports built with show_wire_missing_icon) is not shown
-    // for it. A wire still works as before; this only drops the warning.
-    //
-    // Vanilla re-checks the warning only when its own wire network changes at a port
-    // (OnLogicNetworkConnectionChanged) or the building spawns, so a data cable laid or
-    // lifted would leave it stale. Refresh re-checks every building whose data connection
-    // changed since the grid last moved.
+    // Data cable devices coexist with legacy automation wire. Suppress No Automation Wire Connected when a
+    // building belongs to a data network; existing wire behavior is unchanged. The stock warning refreshes
+    // only on spawn or a logic-network connection change, so Refresh also updates buildings whose data
+    // connections changed when cable was placed or removed.
     internal static class Ic10LegacyWire
     {
         // Private in LogicPorts. If a game update renames it, the warning goes stale after a

@@ -1,0 +1,97 @@
+# MARS BIOMES. Referenced as biomes/Mars/<Key> by the Mars subworlds; the game loads
+# this file by that path (SettingsCache.LoadBiome), so it adds keys and replaces no vanilla biome.
+# Gas pockets hold thin CO2 like the Martian air (massOverride kg per cell), not vanilla's dense CO2.
+TerrainBiomeLookupTable:
+  remove: []
+  add:
+    Dust:
+    - content: Regolith
+      bandSize: 0.45
+    - content: Sand
+      bandSize: 0.2
+    - content: IgneousRock
+      bandSize: 0.2
+    - content: Rust
+      bandSize: 0.15
+    Oxide:
+    - content: CarbonDioxide
+      bandSize: 0.1
+      overrides:
+        massOverride: 0.05
+    - content: Rust
+      bandSize: 0.3
+    - content: Sand
+      bandSize: 0.15
+    - content: IgneousRock
+      bandSize: 0.25
+    - content: IronOre
+      bandSize: 0.15
+    - content: Salt
+      bandSize: 0.05
+    OxideFrozen:
+    - content: CarbonDioxide
+      bandSize: 0.1
+      overrides:
+        massOverride: 0.05
+    - content: Rust
+      bandSize: 0.3
+    - content: DirtyIce
+      bandSize: 0.15
+    - content: IgneousRock
+      bandSize: 0.25
+    - content: IronOre
+      bandSize: 0.15
+    - content: Salt
+      bandSize: 0.05
+    Basalt:
+    - content: CarbonDioxide
+      bandSize: 0.1
+      overrides:
+        massOverride: 0.05
+    - content: Regolith
+      bandSize: 0.15
+    - content: IgneousRock
+      bandSize: 0.45
+    - content: IronOre
+      bandSize: 0.15
+    - content: Obsidian
+      bandSize: 0.1
+    - content: Rust
+      bandSize: 0.05
+    Permafrost:
+    - content: SolidCarbonDioxide
+      bandSize: 0.1
+    - content: DirtyIce
+      bandSize: 0.35
+    - content: Ice
+      bandSize: 0.25
+    - content: Regolith
+      bandSize: 0.2
+    - content: IgneousRock
+      bandSize: 0.1
+    DryIce:
+    - content: CarbonDioxide
+      bandSize: 0.1
+      overrides:
+        massOverride: 0.05
+    - content: SolidCarbonDioxide
+      bandSize: 0.35
+    - content: DirtyIce
+      bandSize: 0.25
+    - content: Ice
+      bandSize: 0.15
+    - content: Regolith
+      bandSize: 0.15
+    Deep:
+    - content: IgneousRock
+      bandSize: 0.35
+    - content: Obsidian
+      bandSize: 0.2
+    - content: IronOre
+      bandSize: 0.15
+    - content: Sulfur
+      bandSize: 0.1
+    - content: Granite
+      bandSize: 0.1
+    - content: Salt
+      bandSize: 0.1

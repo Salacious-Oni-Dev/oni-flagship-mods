@@ -1,0 +1,28 @@
+# THE MARTIAN CRUST -- the band the sun actually lands on, under MarsSky.
+#
+# Klei's `subworlds/space/Surface` with the same one field changed, for the same reason: a
+# Space-zoned subworld makes every open cell in it read as exposed to space, and the ground a
+# colony lands on is not space. See MarsSky.yaml.
+#
+# What the biome puts here barely matters any more -- `PlanetSurfaces` rewrites the top of every
+# column on this world into rust, regolith and igneous rock at a ground line of its own choosing.
+# What this subworld still decides is the zone, the temperature band, and the fact that the crust
+# reaches the top of the world rather than stopping under whatever was placed above it.
+biomeNoise: noise/subworldFrozen
+temperatureRange: VeryCold
+minChildCount: 1
+density:
+  min: 70
+  max: 70
+avoidRadius: 50.0
+sampleBehaviour: PoissonDisk
+biomes:
+  - name: biomes/Mars/Dust  # Mod3 0.5.47 geology pass (was biomes/Misc/Surface)
+    weight: 1
+borderOverride: marsBasalt
+tags:
+  - IgnoreCaveOverride
+  - ErodePointToWorldTop
+  - NoGlobalFeatureSpawning
+  - RemoveWorldBorderOverVacuum
+zoneType: Barren

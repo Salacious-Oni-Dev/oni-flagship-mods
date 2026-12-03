@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using HarmonyLib;
+using OniFramework;
 using UnityEngine;
 
 namespace Mod2MatterEnvironment
@@ -176,10 +177,15 @@ namespace Mod2MatterEnvironment
         }
     }
 
-    [HarmonyPatch(typeof(Game), "UnsafeSim200ms")]
+    /// <summary>: on <see cref="SimTick.After200ms"/>, was a Game.UnsafeSim200ms postfix.</summary>
     internal static class SugarWaterSourceTick
     {
-        private static void Postfix()
+        internal static void Install()
+        {
+            SimTick.After200ms += OnTick;
+        }
+
+        private static void OnTick(float dt)
         {
             SugarWaterSource.Tick();
         }

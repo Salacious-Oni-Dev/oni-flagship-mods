@@ -9,13 +9,13 @@ namespace Ic10
     // the wording is this mod's own.
     //
     // Operand words:
-    //   r      a register to write: r0 to r15, sp, ra, or an alias of one
-    //   a b c  a value to read: a register, a number, a define, a constant, HASH("...")
-    //   d      a device: d0 to d5, db, an alias, or a register holding a reference id
-    //   id     a reference id: a register or a number
-    //   type   a logic type by name or number        slotType  a slot logic type
-    //   hash   a prefab hash                          name      a name hash
-    //   mode   a batch mode: Average, Sum, Minimum, Maximum (0 to 3)
+    // r a register to write: r0 to r15, sp, ra, or an alias of one
+    // a b c a value to read: a register, a number, a define, a constant, HASH("...")
+    // d a device: d0 to d5, db, an alias, or a register holding a reference id
+    // id a reference id: a register or a number
+    // type a logic type by name or number slotType a slot logic type
+    // hash a prefab hash name a name hash
+    // mode a batch mode: Average, Sum, Minimum, Maximum (0 to 3)
     public static class Ic10Reference
     {
         public sealed class Entry
@@ -189,7 +189,7 @@ namespace Ic10
         }
 
         // A logic type as ONI's buildings answer it: who answers, whether it can be written,
-        // and what the number is.
+        // and what the number is. DEVICE-MODEL.md is the authority; this is its summary.
         public sealed class TypeEntry
         {
             public readonly string Name;
@@ -238,8 +238,8 @@ namespace Ic10
             new TypeEntry("NetworkFault", "read", "a pipe sensor", "1 while the pipe network is under stress."),
             new TypeEntry("Quantity", "read, write", "a building with storage; a meter valve; a signal counter", "Kilograms stored. A meter valve: what has passed, and writing 0 resets it. A signal counter: its count."),
             new TypeEntry("Open", "read, write", "a door, a switch, the Object Dispenser", "A door: 1 asks it to stand open. A switch: its lever. The Object Dispenser: drives its automation input, 1 opens it."),
-            new TypeEntry("Lock", "read, write", "a door", "1 locks it. A locked door stays locked when Open is written."),
-            new TypeEntry("OpenNow", "read", "a door", "ONI only. 1 while the door stands open at this moment, whoever opened it."),
+            new TypeEntry("Lock", "read, write", "a door", "1 locks it: shut, and duplicants do not path through it. A door has one state, so the last of Open and Lock written decides: Open 1 opens a locked door, and Lock 0 hands only a locked door back to Auto."),
+            new TypeEntry("OpenNow", "read", "a door", "ONI only. 1 until the door holds gas back: open, opening, closing, or shut with a cell not yet sealed, whoever opened it."),
             new TypeEntry("Filter", "read, write", "a filter, an element sensor", "ONI only. The hash of the element it lets through or looks for; 0 for none."),
             new TypeEntry("ActivateAt", "read, write", "a smart battery, a reservoir", "ONI only. The percentage at which its signal comes on."),
             new TypeEntry("DeactivateAt", "read, write", "the same", "ONI only. The percentage at which its signal goes off."),
@@ -354,7 +354,7 @@ namespace Ic10
             return text.Substring(start, (end < 0 ? text.Length : end) - start);
         }
 
-        // The instruction part of the reference.
+        // The instruction part of REFERENCE.md.
         public static string InstructionsMarkdown()
         {
             StringBuilder text = new StringBuilder();

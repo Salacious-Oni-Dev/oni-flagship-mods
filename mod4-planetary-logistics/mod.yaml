@@ -1,0 +1,3 @@
+title: "Mod 4 - Planetary Logistics"
+description: "Trade with a supply depot on the Mars cluster map: deliver liquid carbon dioxide by rocket and bring water home in the same cargo bay, at two kilograms for one. Requires Mod 3, Spaced Out, oni-framework-api (public release 0.3) and the custom SimDLL."
+staticID: "Mod4PlanetaryLogistics"

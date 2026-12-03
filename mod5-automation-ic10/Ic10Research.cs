@@ -12,19 +12,19 @@ namespace Mod5AutomationIc10
     // steel and solder, and the IC10 chip (ItemIntegratedCircuit10) gold, steel, electrum and
     // solder. That order is kept on ONI's automation techs:
     //
-    //   LogicControl        ONI's first automation tech (switch, wire): the data cable and its
-    //                       bridge, the hand bricks, the reader, the writer, the writer switch
-    //   LogicCircuits       ONI's gates: the arithmetic and comparison units, the memory
-    //   ParallelAutomation  ONI's ribbon, several signals at once: the batch and slot units,
-    //                       the hash generator, the mirror
-    //   Multiplexing        later automation: the IC Housing and the PID controller, the parts
-    //                       Stationeers makes from alloys
-    //   SolidManagement     beside vanilla's SolidFilter: the IC Sorter
+    // LogicControl ONI's first automation tech (switch, wire): the data cable and its
+    // bridge, the hand bricks, the reader, the writer, the writer switch
+    // LogicCircuits ONI's gates: the arithmetic and comparison units, the memory
+    // ParallelAutomation ONI's ribbon, several signals at once: the batch and slot units,
+    // the hash generator, the mirror
+    // Multiplexing later automation: the IC Housing and the PID controller, the parts
+    // Stationeers makes from alloys, and the Console (its boards)
+    // SolidManagement beside vanilla's SolidFilter: the IC Sorter
     //
     // The ids are added in a postfix on Db.Initialize, before Techs.PostProcess (called from
     // Assets) turns them into TechItems, which the buildings register as they are made. A tech
     // a game update renames is logged and its buildings stay buildable from the start.
-    [HarmonyPatch(typeof(Db), nameof(Db.Initialize))]
+    // Handles GameEvents.DbInitialized. Previously used Db.Initialize postfix.
     public static class Ic10Research
     {
         public static readonly Dictionary<string, string[]> ByTech = new Dictionary<string, string[]>
@@ -51,12 +51,18 @@ namespace Mod5AutomationIc10
                     Ic10LogicBatchSlotReaderConfig.Id, Ic10LogicHashGenConfig.Id, Ic10LogicMirrorConfig.Id,
                 }
             },
-            { "Multiplexing", new[] { Ic10HousingConfig.Id, Ic10LogicPidConfig.Id } },
+            { "Multiplexing", new[] { Ic10HousingConfig.Id, Ic10LogicPidConfig.Id, Ic10ConsoleConfig.Id } },
             { "SolidManagement", new[] { Ic10SorterConfig.Id } },
         };
 
-        public static void Postfix(Db __instance)
+        internal static void Hook()
         {
+            OniFramework.GameEvents.DbInitialized += OnDbInitialized;
+        }
+
+        private static void OnDbInitialized()
+        {
+            Db __instance = Db.Get();
             int placed = 0;
             foreach (KeyValuePair<string, string[]> pair in ByTech)
             {

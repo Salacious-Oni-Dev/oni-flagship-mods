@@ -10,10 +10,10 @@ namespace Mod5AutomationIc10
     // The recipe a chip has selected on a machine that makes things (ComplexFabricator), and
     // the machine as the adapter sees it.
     //
-    // Stationeers' SimpleFabricatorBase has one selected recipe (CurrentIndex) and a run
+    // the corresponding SimpleFabricatorBase in Stationeers has one selected recipe (CurrentIndex) and a run
     // flag; ONI's ComplexFabricator has an order count on every recipe at once and no
     // selection. So the selection is a number this component keeps and saves. What a logic
-    // type does with it is decided in the adapter (Ic10/Ic10OniBuilding.cs, MapFabricator).
+    // type does with it is decided in the adapter.
     //
     // Run in the game: RecipeHash, Activate, the printer stack's put/get/clr. A counted order
     // finishing is read from ComplexFabricator.CompleteWorkingOrder, not run.

@@ -21,28 +21,28 @@ namespace Mod2MatterEnvironment
 	/// WHERE THE NUMBERS COME FROM, and which ones are choices. This follows exactly the split
 	/// PollutantElements established, because the two tables answer different questions:
 	///
-	///   ONI's element table (`ElementLoader`) gets ONI's own conventions, because the vanilla
-	///   game reads it and vanilla behaviour has to stay coherent. In particular ONI stores
-	///   ATOMIC mass for its diatomic gases -- Oxygen is 15.9994 and Hydrogen 1.00794, while
-	///   CarbonDioxide is the real 44.01 -- so Nitrogen is registered at 14.0067 rather than the
-	///   real 28.0134. That is not an error being copied: ONI uses `molarMass` for gas density
-	///   and layering, and 14.0067 against Oxygen's 15.9994 preserves the true 28:32 mass ratio,
-	///   which is what puts nitrogen just above oxygen in a room instead of sinking it to the
-	///   floor. Registering the real 28.0134 here would invert the layering the mixture is
-	///   supposed to demonstrate.
+	/// ONI's element table (`ElementLoader`) gets ONI's own conventions, because the vanilla
+	/// game reads it and vanilla behaviour has to stay coherent. In particular ONI stores
+	/// ATOMIC mass for its diatomic gases -- Oxygen is 15.9994 and Hydrogen 1.00794, while
+	/// CarbonDioxide is the real 44.01 -- so Nitrogen is registered at 14.0067 rather than the
+	/// real 28.0134. That is not an error being copied: ONI uses `molarMass` for gas density
+	/// and layering, and 14.0067 against Oxygen's 15.9994 preserves the true 28:32 mass ratio,
+	/// which is what puts nitrogen just above oxygen in a room instead of sinking it to the
+	/// floor. Registering the real 28.0134 here would invert the layering the mixture is
+	/// supposed to demonstrate.
 	///
-	///   The framework's property registry (`MaterialPropertyRegistry`) gets REAL molecular
-	///   masses -- 28.0134 -- because that is the table the native sim's gas law is given, and
-	///   every other family already in it is real (Oxygen 31.9988, Water 18.01528, CO2 44.01).
+	/// The framework's property registry (`MaterialPropertyRegistry`) gets REAL molecular
+	/// masses -- 28.0134 -- because that is the table the native sim's gas law is given, and
+	/// every other family already in it is real (Oxygen 31.9988, Water 18.01528, CO2 44.01).
 	///
 	/// From Stationeers, via this project's own reference notes
-	///:
+	/// :
 	///
-	///   - latent heat of vaporisation 500 J/mol
-	///   - liquid molar volume 0.0348 L/mol
-	///   - vapour curve A = 5.5757107833e-07, B = 4.40221368946, in Stationeers'
-	///     `EvaporationPressure(T) = A * T^B` (kPa) form
-	///   - heat capacity ratio 1.333333, Stationeers' simple-gas bucket, which is where it puts N2
+	/// - latent heat of vaporisation 500 J/mol
+	/// - liquid molar volume 0.0348 L/mol
+	/// - vapour curve A = 5.5757107833e-07, B = 4.40221368946, in Stationeers'
+	/// `EvaporationPressure(T) = A * T^B` (kPa) form
+	/// - heat capacity ratio 1.333333, Stationeers' simple-gas bucket, which is where it puts N2
 	///
 	/// Stationeers' own molar mass for Nitrogen is 64.0, which matches neither the real molecular
 	/// 28.0134 nor ONI's atomic convention 14.0067, and which its own reference note already flags
@@ -53,14 +53,14 @@ namespace Mod2MatterEnvironment
 	/// enough to confirm the fit is a real one and not a gameplay number. Against this project's
 	/// standard 6 MPa critical pressure the same curve puts the critical point at 190.03 K.
 	///
-	/// Two values are CHOICES, called out rather than buried:
-	///   - specific heat 1.040 J/(g*K) for the gas and 2.04 for the liquid: the real-world values,
-	///     matching how ONI writes its own gases (its CarbonDioxide 0.846 and Methane 2.191 are
-	///     both the real figures) and sitting naturally beside ONI's own Oxygen at 1.005.
-	///     Stationeers' 20.6 J/(mol*K) is not used, because dividing it by either candidate molar
-	///     mass gives a number that matches neither reality nor ONI's own oxygen.
-	///   - thermal conductivity 0.026 W/(m*K) for the gas (real N2 at 300 K, next to ONI's Oxygen
-	///     at 0.024) and 0.14 for the liquid (real liquid nitrogen).
+	/// Two values are approximations, called out rather than buried:
+	/// - specific heat 1.040 J/(g*K) for the gas and 2.04 for the liquid: the real-world values,
+	/// matching how ONI writes its own gases (its CarbonDioxide 0.846 and Methane 2.191 are
+	/// both the real figures) and sitting naturally beside ONI's own Oxygen at 1.005.
+	/// Stationeers' 20.6 J/(mol*K) is not used, because dividing it by either candidate molar
+	/// mass gives a number that matches neither reality nor ONI's own oxygen.
+	/// - thermal conductivity 0.026 W/(m*K) for the gas (real N2 at 300 K, next to ONI's Oxygen
+	/// at 0.024) and 0.14 for the liquid (real liquid nitrogen).
 	///
 	/// NOT BREATHABLE, deliberately. Nitrogen carries no `Breathable` tag and sits in ONI's
 	/// `Unbreathable` material category, which is correct -- it is an asphyxiant on its own. A

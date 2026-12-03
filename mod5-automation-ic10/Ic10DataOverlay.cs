@@ -44,8 +44,8 @@ namespace Mod5AutomationIc10
         private readonly int cameraLayerMask;
 
         private UniformGrid<SaveLoadRoot> cablePartition;
-        private readonly HashSet<SaveLoadRoot> cableTargets = new HashSet<SaveLoadRoot>();
-        private readonly HashSet<SaveLoadRoot> deviceTargets = new HashSet<SaveLoadRoot>();
+        private readonly HybridListHashSet<SaveLoadRoot> cableTargets = new HybridListHashSet<SaveLoadRoot>();
+        private readonly HybridListHashSet<SaveLoadRoot> deviceTargets = new HybridListHashSet<SaveLoadRoot>();
 
         // The devices of the chosen row, on any network. Rebuilt when the networks or the
         // row change, not every frame.
@@ -147,7 +147,7 @@ namespace Mod5AutomationIc10
             }
         }
 
-        // Choose a row as a click on its toggle does. For tests; the player uses the
+        // Choose a row as a click on its toggle does. For the self-test; the player uses the
         // legend. False if there is no such row.
         public bool Choose(string row)
         {
@@ -169,7 +169,7 @@ namespace Mod5AutomationIc10
             return true;
         }
 
-        // Whether the overlay has this object lifted into view. For tests.
+        // Whether the overlay has this object lifted into view. For the self-test.
         public bool Shows(GameObject go)
         {
             SaveLoadRoot root = go == null ? null : go.GetComponent<SaveLoadRoot>();
@@ -205,13 +205,13 @@ namespace Mod5AutomationIc10
 
         public override void Disable()
         {
-            foreach (SaveLoadRoot device in deviceTargets)
+            foreach (SaveLoadRoot device in deviceTargets.AsList())
             {
                 SendBack(device);
             }
-            ResetDisplayValues(deviceTargets);
-            ResetDisplayValues(cableTargets);
-            foreach (SaveLoadRoot cable in cableTargets)
+            ResetDisplayValues(deviceTargets.AsList());
+            ResetDisplayValues(cableTargets.AsList());
+            foreach (SaveLoadRoot cable in cableTargets.AsList())
             {
                 OwnTint(cable);
             }
@@ -268,16 +268,19 @@ namespace Mod5AutomationIc10
             Vector2I max;
             Grid.GetVisibleExtents(out min, out max);
 
-            RemoveOffscreenTargets(cableTargets, min, max, OwnTint);
-            RemoveOffscreenTargets(deviceTargets, min, max, SendBack);
+            RemoveAndResetOffscreenTargets(cableTargets, min, max, OwnTint);
+            RemoveAndResetOffscreenTargets(deviceTargets, min, max, SendBack);
 
-            foreach (SaveLoadRoot cable in cablePartition.GetAllIntersecting(new Vector2(min.x, min.y), new Vector2(max.x, max.y)))
+            HashSetPool<SaveLoadRoot, FunctionScope>.PooledHashSet visibleCables = HashSetPool<SaveLoadRoot, FunctionScope>.Allocate();
+            cablePartition.GetAllIntersecting(new Vector2(min.x, min.y), new Vector2(max.x, max.y), visibleCables);
+            foreach (SaveLoadRoot cable in visibleCables)
             {
                 if (cable != null)
                 {
                     AddTargetIfVisible(cable, min, max, cableTargets, cableLayer);
                 }
             }
+            visibleCables.Recycle();
 
             if (rowChanged || wantedVersion != grid.Version)
             {
@@ -309,14 +312,14 @@ namespace Mod5AutomationIc10
                     scale = OverlayModes.ModeUtil.GetHighlightScale();
                 }
             }
-            foreach (SaveLoadRoot cable in cableTargets)
+            foreach (SaveLoadRoot cable in cableTargets.AsList())
             {
                 if (cable != null)
                 {
                     Tint(cable, Ic10DataCable.Tint, grid, scale);
                 }
             }
-            foreach (SaveLoadRoot device in deviceTargets)
+            foreach (SaveLoadRoot device in deviceTargets.AsList())
             {
                 if (device != null)
                 {
@@ -376,7 +379,7 @@ namespace Mod5AutomationIc10
             }
 
             dropped.Clear();
-            foreach (SaveLoadRoot device in deviceTargets)
+            foreach (SaveLoadRoot device in deviceTargets.AsList())
             {
                 if (device == null || !wantedSet.Contains(device))
                 {
@@ -479,36 +482,27 @@ namespace Mod5AutomationIc10
 
     // ---- the places a new overlay has to be added -----------------------------------------
 
-    // The modes are a private list built in OnSpawn.
-    [HarmonyPatch(typeof(OverlayScreen), "RegisterModes")]
-    internal static class OverlayScreen_RegisterModes_Ic10
+    // Register the mode, button and legend through OniFramework.OverlayRegistry. The registry
+    // installs the shared OverlayScreen.RegisterModes, OverlayMenu.InitializeToggles and
+    // OverlayLegend.OnSpawn hooks. All overlay hotkeys are occupied, so this button has none. It
+    // currently uses the automation overlay icon. Add a legend entry so the mode can display its
+    // legend and filter toggles.
+    internal static class Ic10DataOverlayRegistration
     {
-        private static void Postfix(OverlayScreen __instance)
+        // After Ic10DataOverlayStrings.Install, which adds the strings read here.
+        internal static void Hook()
         {
-            AccessTools.Method(typeof(OverlayScreen), "RegisterMode").Invoke(__instance, new object[] { new Ic10DataOverlay() });
-        }
-    }
-
-    // The legend shows nothing, the filter toggles included, for a mode with no entry in its
-    // list. The list comes from the prefab; OnSpawn then looks every name up as a string key.
-    [HarmonyPatch(typeof(OverlayLegend), "OnSpawn")]
-    internal static class OverlayLegend_OnSpawn_Ic10
-    {
-        private static void Prefix(OverlayLegend __instance)
-        {
-            List<OverlayLegend.OverlayInfo> list =
-                AccessTools.Field(typeof(OverlayLegend), "overlayInfoList").GetValue(__instance) as List<OverlayLegend.OverlayInfo>;
-            if (list == null || list.Exists(info => info.mode == Ic10DataOverlay.ID))
+            string button = Strings.Get(Ic10DataOverlay.ButtonKey);
+            OniFramework.OverlayRegistry.Register(new OniFramework.OverlaySpec
             {
-                return;
-            }
-            list.Add(new OverlayLegend.OverlayInfo
-            {
-                name = Ic10DataOverlay.NameKey,
-                mode = Ic10DataOverlay.ID,
-                infoUnits = new List<OverlayLegend.OverlayInfoUnit>(),
-                diagrams = new List<GameObject>(),
-                isProgrammaticallyPopulated = true
+                Id = Ic10DataOverlay.ID,
+                CreateMode = () => new Ic10DataOverlay(),
+                ButtonText = button,
+                Icon = "overlay_logic",
+                Tooltip = Strings.Get(Ic10DataOverlay.TooltipKey),
+                TooltipHeader = button,
+                LegendNameKey = Ic10DataOverlay.NameKey,
+                LegendProgrammatic = true,
             });
         }
     }
@@ -533,30 +527,6 @@ namespace Mod5AutomationIc10
             {
                 __result = overlay.Shows(selectable.gameObject);
             }
-        }
-    }
-
-    // The button in the overlay bar. No hotkey: all fifteen overlay actions are taken.
-    // PLACEHOLDER ICON: the automation overlay's.
-    [HarmonyPatch(typeof(OverlayMenu), "InitializeToggles")]
-    internal static class OverlayMenu_InitializeToggles_Ic10
-    {
-        private static void Postfix(OverlayMenu __instance)
-        {
-            IList toggles = AccessTools.Field(typeof(OverlayMenu), "overlayToggleInfos").GetValue(__instance) as IList;
-            System.Type info = AccessTools.Inner(typeof(OverlayMenu), "OverlayToggleInfo");
-            if (toggles == null || info == null)
-            {
-                Mod5Log.Info("data overlay: OverlayMenu has changed shape; no button added");
-                return;
-            }
-            string button = Strings.Get(Ic10DataOverlay.ButtonKey);
-            string tooltip = Strings.Get(Ic10DataOverlay.TooltipKey);
-            // (text, icon_name, sim_view, required_tech_item, hotKey, tooltip, tooltip_header)
-            toggles.Add(System.Activator.CreateInstance(info, new object[]
-            {
-                button, "overlay_logic", Ic10DataOverlay.ID, "", global::Action.NumActions, tooltip, button
-            }));
         }
     }
 }

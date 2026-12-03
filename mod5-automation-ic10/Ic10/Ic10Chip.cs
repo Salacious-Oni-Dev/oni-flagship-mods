@@ -27,10 +27,10 @@ namespace Ic10
         public double SleepDurationRemaining = double.NaN;
     }
 
-    // An IC10 chip: Stationeers' ProgrammableChip. It holds a program, 18 registers and a
+    // An IC10 chip: the corresponding ProgrammableChip in Stationeers. It holds a program, 18 registers and a
     // 512-slot stack, and runs a bounded number of lines each time the housing ticks it.
     //
-    // The language rules here follow Stationeers' IC10 closely (game build 0.2.6428.27798),
+    // The language rules here follow Stationeers' IC10 closely (game build.27798),
     // including the parts that read like accidents, so that its programs run unchanged. Where
     // this differs, the code says DIVERGENCE. See NOTICE.
     public sealed partial class Ic10Chip : IIc10MemoryReadable, IIc10MemoryWritable

@@ -22,7 +22,7 @@ namespace Ic10
     // A cell is a number: its low byte is the instruction (PrinterInstruction), the bits
     // above it the instruction's own fields (LogicStack.Unpack*). A counted order is
     // ExecuteRecipe: quantity in the second byte, the product's hash in the four above:
-    //     hash * 65536 + quantity * 256 + 2
+    // hash * 65536 + quantity * 256 + 2
     //
     // Ported as read. Where ONI has nothing for an instruction to act on (a lock, a reagent
     // to eject, reagents that could be missing) the instruction is still taken and used up,

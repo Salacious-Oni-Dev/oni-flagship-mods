@@ -1,0 +1,3 @@
+title: "Real Water"
+description: "Oxygen Not Included: now with actual reasons for the oxygen to be not included. Water that does not compress, where depth is pressure. Two pools joined below their surfaces stand level in seconds, a U-tube under rock balances, a siphon draws a reservoir over a crest 5 m above it, and a Liquid Vent on the floor of a pool keeps venting against the water above it up to its rating. No cell holds more than 1000 kg, where vanilla packs the floor of every pool. On by default; Alt+Shift+W turns it off and on for a colony, and the choice is saved with the colony. Requires the custom SimDLL (0.49 or newer) and OniFramework."
+staticID: "RealWater"

@@ -52,7 +52,7 @@ namespace Mod1ThermoFluid
     ///
     /// - Suffocation is decided in a prefix on `ConsumeGas`, because `ConsumeGas`'s return value
     ///   is what actually sets `OxygenBreather.hasAir` (in
-    ///   `OxygenBreather.Sim200ms` -- `HasOxygen()` alone does NOT suffocate anyone; it only
+    ///   `OxygenBreather.Sim200ms` -- `HasOxygen` alone does NOT suffocate anyone; it only
     ///   steers which gas provider gets picked).
     /// - The low-oxygen warning is a postfix on `IsLowOxygen`, so vanilla's own warning UI, its
     ///   notifications and every consumer of that flag keep working and simply start being told
@@ -90,7 +90,7 @@ namespace Mod1ThermoFluid
         internal const string ContaminantImpairedEffectId = "Mod1AirImpaired";
 
         /// <summary>
-        /// Lung damage per second while the air is below -10 C, or above the duplicant's own scalding
+        /// Lung damage per second while the air is above the duplicant's own scalding
         /// threshold (<see cref="ScaldingThresholdK"/>). A duplicant has 100
         /// hit points, so half a point a second is a hundred seconds of unprotected exposure
         /// before it kills -- long enough to notice the red warning and walk out, short enough
@@ -98,6 +98,26 @@ namespace Mod1ThermoFluid
         /// one; balancing belongs to a play test, not to this file.
         /// </summary>
         private const float LungDamagePerSecond = 0.5f;
+
+        /// <summary>
+        /// Cold lung damage scale, HP/s at 0 K. Stationeers Lungs.OnLifeTick charges
+        /// min(3 x (1 - T/TemperatureMin), cap) per life tick (Lungs), and a tick is 500 ms
+        /// (GameManager), so 6 per second: 0.69 HP/s at 233 K, 1.2 at Mars' 210 K night, 0.2
+        /// at 255 K. Replaces the flat <see cref="LungDamagePerSecond"/> on the cold side only
+        /// .
+        /// </summary>
+        internal const float ColdLungDamagePerSecond = 6f;
+
+        /// <summary>
+        /// The FrostProof cold line, K: 10 K under <see cref="AtmosphereFacade.FrigidAirK"/>, the
+        /// gap between Stationeers' human and Zrilian lungs (Lungs 0 C - 10 vs
+        /// LungsZrilian 0 C - 20). FrostProof is ONI's own trait (TRAITS, immune to
+        /// ColdAir); the cold side read no trait before.
+        /// </summary>
+        internal const float FrostProofColdLineK = 253.15f;
+
+        /// <summary>The vanilla trait id, DUPLICANTSTATS.</summary>
+        internal const string FrostProofTraitId = "FrostProof";
 
         /// <summary>
         /// Klei's own default for the <c>ScaldingThreshold</c> attribute
@@ -197,7 +217,7 @@ namespace Mod1ThermoFluid
         /// Built exactly the way Klei builds its own `CenterOfAttention` effect at the bottom of
         /// `Db`'s constructor: construct an <see cref="Effect"/> with the
         /// text inline, hang <see cref="AttributeModifier"/>s on it, and add it to
-        /// <c>Db.Get().effects</c>. Duration 0 means "until removed", which is what a condition
+        /// <c>Db.Get.effects</c>. Duration 0 means "until removed", which is what a condition
         /// the duplicant is standing in wants -- the monitor takes each one off the moment the
         /// air improves, rather than leaving a timer to expire in clean air.
         ///
@@ -383,8 +403,10 @@ namespace Mod1ThermoFluid
         }
 
         /// <summary>
-        /// Lung damage rate for the air, in hit points per second. Cold air damages below -10 C
-        /// (Frigid). Hot air damages only above <paramref name="scaldingThresholdK"/>, the breather's
+        /// Lung damage rate for the air, in hit points per second. Cold air damages below the
+        /// breather's cold line (<see cref="ColdLineK"/>: -10 C, or -20 C for FrostProof), scaled
+        /// by how far under it the air is: <see cref="ColdLungDamagePerSecond"/> x (1 - T/line).
+        /// Hot air damages only above <paramref name="scaldingThresholdK"/>, the breather's
         /// own Klei <c>ScaldingThreshold</c>: the 50 C "Hot" grade stays a
         /// warning. Before, any air over 50 C charged, so a duplicant tending a campfire in an
         /// ordinary room took lung damage at 316-328 K, and the Steam
@@ -392,17 +414,26 @@ namespace Mod1ThermoFluid
         /// ScaldingMonitor compares body-side heat against, so traits that toughen skin raise this
         /// line as well.
         /// </summary>
-        internal static float LungDamageRate(AirAssessment air, float scaldingThresholdK)
+        internal static float LungDamageRate(AirAssessment air, float scaldingThresholdK, float coldLineK)
         {
-            if (air.Temperature == AirTemperatureGrade.Frigid)
+            if (air.Temperature == AirTemperatureGrade.Frigid && air.TemperatureK < coldLineK)
             {
-                return LungDamagePerSecond;
+                return ColdLungDamagePerSecond * (1f - air.TemperatureK / coldLineK);
             }
             if (air.Temperature == AirTemperatureGrade.Hot && air.TemperatureK > scaldingThresholdK)
             {
                 return LungDamagePerSecond;
             }
             return 0f;
+        }
+
+        /// <summary>The breather's cold line, K: see <see cref="FrostProofColdLineK"/>.</summary>
+        internal static float ColdLineK(GameObject breather)
+        {
+            Klei.AI.Traits traits = breather != null ? breather.GetComponent<Klei.AI.Traits>() : null;
+            return traits != null && traits.HasTrait(FrostProofTraitId)
+                ? FrostProofColdLineK
+                : AtmosphereFacade.FrigidAirK;
         }
 
         /// <summary>
@@ -527,7 +558,8 @@ namespace Mod1ThermoFluid
             Apply(AirPhysiology.Condition.ToxicSuffocating,
                 air.Toxic == ContaminantGrade.Suffocating);
 
-            float damageRate = AirPhysiology.LungDamageRate(air, AirPhysiology.ScaldingThresholdK(gameObject));
+            float damageRate = AirPhysiology.LungDamageRate(air, AirPhysiology.ScaldingThresholdK(gameObject),
+                AirPhysiology.ColdLineK(gameObject));
             if (damageRate > 0f && health != null)
             {
                 health.Damage(damageRate * dt);
@@ -604,13 +636,15 @@ namespace Mod1ThermoFluid
     /// `Db.Initialize` is where Klei builds every resource set INCLUDING the effects table, and
     /// where it adds its own late effect (`CenterOfAttention`) at the very bottom -- so a postfix
     /// on it runs with a complete table and is the same seam Klei uses itself. It is reached from
-    /// `Db.Get()`, which assigns `_Instance` BEFORE calling it, so a `Db.Get()` from inside this
+    /// `Db.Get`, which assigns `_Instance` BEFORE calling it, so a `Db.Get` from inside this
     /// postfix returns the instance rather than recursing.
     /// </summary>
-    [HarmonyPatch(typeof(Db), "Initialize")]
+    /// Handles GameEvents.DbInitialized. Previously used Db.Initialize postfix.
     internal static class Db_Initialize_AirPhysiology
     {
-        private static void Postfix()
+        internal static void Hook() => OniFramework.GameEvents.DbInitialized += Run;
+
+        private static void Run()
         {
             try
             {
@@ -709,10 +743,12 @@ namespace Mod1ThermoFluid
     /// being replaced and neither is reachable on its own. A cell vanilla still owns takes the
     /// original path untouched, animation and all.
     /// </summary>
-    [HarmonyPatch(typeof(CO2Manager), "SpawnBreath")]
+    /// Handles ElementChokepoints.BreathSpawning. Previously used CO2Manager.SpawnBreath prefix; false still means this mod took the breath and vanilla's puff is skipped.
     internal static class CO2Manager_SpawnBreath_AirPhysiology
     {
-        private static bool Prefix(Vector3 position, float mass, float temperature)
+        internal static void Hook() => OniFramework.ElementChokepoints.BreathSpawning += Run;
+
+        private static bool Run(Vector3 position, float mass, float temperature, bool flip)
         {
             try
             {

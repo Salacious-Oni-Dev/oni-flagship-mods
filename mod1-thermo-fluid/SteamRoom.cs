@@ -83,10 +83,12 @@ namespace Mod1ThermoFluid
             });
         }
 
-        [HarmonyPatch(typeof(Db), "Initialize")]
+        // Handles GameEvents.DbInitialized. Previously used Db.Initialize postfix.
         internal static class Db_Initialize_AddSteamRoomEffect
         {
-            private static void Postfix()
+            internal static void Hook() => OniFramework.GameEvents.DbInitialized += Run;
+
+            private static void Run()
             {
                 var effect = new Effect(EffectId, "Steam Room",
                     "This Duplicant came out of a proper Steam Room glowing.", EffectSeconds,
@@ -101,19 +103,23 @@ namespace Mod1ThermoFluid
         // with one a RequireOutputs, whose output_connected flag kept an unpiped Sauna
         // non-operational. With no output conduit type there is no port to
         // draw or pipe, and no RequireOutputs.
-        [HarmonyPatch(typeof(SaunaConfig), nameof(SaunaConfig.CreateBuildingDef))]
+        // Handles BuildingConfigEvents DefCreated. Previously used CreateBuildingDef postfix.
         internal static class SaunaConfig_CreateBuildingDef_NoOutlet
         {
-            private static void Postfix(BuildingDef __result)
+            internal static void Hook() => OniFramework.BuildingConfigEvents.For(SaunaConfig.ID).DefCreated += Run;
+
+            private static void Run(BuildingDef __result)
             {
                 __result.OutputConduitType = ConduitType.None;
             }
         }
 
-        [HarmonyPatch(typeof(SaunaConfig), nameof(SaunaConfig.ConfigureBuildingTemplate))]
+        // Handles BuildingConfigEvents TemplateConfigured. Previously used ConfigureBuildingTemplate postfix.
         internal static class SaunaConfig_ConfigureBuildingTemplate_Vent
         {
-            private static void Postfix(GameObject go)
+            internal static void Hook() => OniFramework.BuildingConfigEvents.For(SaunaConfig.ID).TemplateConfigured += Run;
+
+            private static void Run(GameObject go, BuildingDef def)
             {
                 go.AddOrGet<SaunaVent>();
                 // Klei's water dispenser goes with the port: its output_conduit flag would keep
@@ -186,7 +192,7 @@ namespace Mod1ThermoFluid
         public const float DefaultTargetK = 333.15f;
         public const float VentKgPerSecond = 0.1f;
 
-        /// <summary>The humidistat's setpoints. Static, so a test can push the room past
+        /// <summary>The humidistat's setpoints. Static, so the STEAMROOM rig can push the room past
         /// saturation (to make the sim's condensation run) and back; gameplay never changes them.</summary>
         public static float TargetHumidity = DefaultTargetHumidity;
         public static float TargetK = DefaultTargetK;

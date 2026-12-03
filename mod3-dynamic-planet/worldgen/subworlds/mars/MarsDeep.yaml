@@ -1,0 +1,21 @@
+# Mod3: deep crust (replaces oil/OilPockets; Mars has no oil).
+# No life tags, features or POI templates: new life comes by Mod 4 trade.
+biomeNoise: noise/subworldRust
+temperatureRange: Cool
+# LAYOUT KEYS (pdWeight, minChildCount, density, avoidRadius, child sampling) are oil/OilPockets's exactly: the
+# overworld power diagram reads pdWeight, and - left them at the defaults, which let the landing-site cell
+# reach the map top on seed MARS-497557019 ("Starting template overlaps world boundaries").
+density:
+  min: 10
+  max: 15
+avoidRadius: 10.0
+minChildCount: 8
+sampleBehaviour: PoissonDisk
+biomes:
+  - name: biomes/Mars/Deep
+    weight: 1
+tags:
+  - IgnoreCaveOverride
+  - MarsDeep
+borderOverride: marsBasalt
+zoneType: Barren

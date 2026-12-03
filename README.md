@@ -21,7 +21,24 @@ as a whole are in [oni-sdk-docs](https://github.com/Salacious-Oni-Dev/oni-sdk-do
 **Windows only.** The simulation library is a Windows DLL, so the SDK needs the game's Windows
 version.
 
-## Alpha 2 (current release)
+## Beta 1 (current release)
+
+**Kanim2 and Kanim Studio.** [Kanim Studio](https://github.com/Salacious-Oni-Dev/oni-livedev) ships inside the
+OniLiveDev host mod for creating and editing animations and exporting buildings to their own mods.
+[Kanim2](https://github.com/Salacious-Oni-Dev/oni-framework-api) represents kanims as YAML or JSON plus PNGs,
+with conversion to and from game kanims that preserves their bytes on a round trip.
+The framework's `OniFramework.Studio` runtime lets exported studio buildings run without the studio.
+
+Beta 1 (`0.1.0-beta.1`) targets U60, build 764025, Spaced Out. It adds the Mars landing,
+planetary logistics, rocket interiors, Real Water and Backwards Physics. Mars in Beta 1 is the
+landing only: the hab stage after it is unfinished and may break. The rocket interior will be
+different in the Beta 2 release. Existing mods gain
+pipe pressure sensors, drinking water and more chemistry; all eight mods declare framework API level 0.3.
+
+[Changelog](CHANGELOG.md) ·
+[Release notes](https://github.com/Salacious-Oni-Dev/oni-flagship-mods/releases/tag/v0.1.0-beta.1)
+
+## Alpha 2
 
 Alpha 2 (`0.1.0-alpha.2`) gives Mod 1 the Active Vent, the Steam Room, germs that travel through
 pipes, and flow arrows, and Mod 2 fire, the Campfire, Sparker, Fire Sprinkler and Mash Tun, Soot,

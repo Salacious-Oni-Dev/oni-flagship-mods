@@ -210,8 +210,8 @@ namespace Mod2MatterEnvironment
         /// </summary>
         internal static void Register()
         {
-            // CreateAmount reads the Delta name and description with a bare Strings.Get
-            //: missing, they do not fall back the way Min and Max do.
+            // Register the name and description required by CreateAmount's direct Strings.Get
+            // calls. Missing strings do not fall back as the Min and Max labels do.
             Strings.Add("STRINGS.DUPLICANTS.STATS.GRIME.NAME", "Grime");
             Strings.Add("STRINGS.DUPLICANTS.STATS.GRIME.TOOLTIP",
                 "How dirty this Duplicant is. Grime builds up with work, faster with dirty work, "
@@ -288,10 +288,15 @@ namespace Mod2MatterEnvironment
 
     // ==================================================================== patches
 
-    [HarmonyPatch(typeof(Db), "Initialize")]
+    /// <summary>: on <see cref="GameEvents.DbInitialized"/>, was a Db.Initialize postfix.</summary>
     internal static class Db_Initialize_Grime
     {
-        private static void Postfix()
+        internal static void Install()
+        {
+            GameEvents.DbInitialized += OnDbInitialized;
+        }
+
+        private static void OnDbInitialized()
         {
             try
             {

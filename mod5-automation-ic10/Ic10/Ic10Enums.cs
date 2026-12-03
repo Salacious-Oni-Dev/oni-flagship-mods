@@ -105,7 +105,7 @@ namespace Ic10
         // names and numbers, and the basic enums: the five the sorter and the printer are
         // written against, and Color and Vent, which real programs use most (41 and
         // 18 uses in a set of published programs). The other device-specific
-        // basic enums Stationeers also registers (Sound, GasType, ...) are not added here:
+        // basic enums Stationeers also registers (Sound, GasType,...) are not added here:
         // which of them an ONI device model wants is that model's decision, made with AddBasic.
         public static Ic10EnumSet Stationeers()
         {
@@ -170,7 +170,7 @@ namespace Ic10
         }
     }
 
-    // Which ways an operand may be read: Stationeers' InstructionInclude, same bit values.
+    // Which ways an operand may be read: the corresponding InstructionInclude in Stationeers, same bit values.
     internal static class Include
     {
         public const int RegisterIndex = 1;

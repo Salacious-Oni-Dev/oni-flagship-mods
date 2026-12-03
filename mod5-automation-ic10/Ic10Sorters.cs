@@ -8,11 +8,11 @@ using UnityEngine;
 
 namespace Mod5AutomationIc10
 {
-    // The IC Sorter: Stationeers' LogicSorter on ONI's conveyor rail.
+    // The IC Sorter: the corresponding LogicSorter in Stationeers on ONI's conveyor rail.
     //
     // The building is ONI's conveyor filter (SolidFilterConfig: 3 by 1, rail in at the left,
     // out at the right, the second output in the middle, 120 W) with ElementFilter's one-tag
-    // test replaced by the sorter's list of 32 filters (Ic10/Ic10Sorter.cs). An item that
+    // test replaced by the sorter's list of 32 filters. An item that
     // matches leaves by the middle port (Stationeers' export 2), anything else by the right
     // (export 1). The list is set only by a chip, through the device's memory.
     //

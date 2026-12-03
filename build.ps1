@@ -1,7 +1,7 @@
 # Build the mods on Windows: the PowerShell equivalent of build.sh, beside it.
 #
-#   powershell -ExecutionPolicy Bypass -File build.ps1 -OniGame "C:\...\OxygenNotIncluded"                    # every mod
-#   powershell -ExecutionPolicy Bypass -File build.ps1 -OniGame "C:\...\OxygenNotIncluded" mod1-thermo-fluid  # one
+# powershell -ExecutionPolicy Bypass -File build.ps1 -OniGame "C:\...\OxygenNotIncluded" # every mod
+# powershell -ExecutionPolicy Bypass -File build.ps1 -OniGame "C:\...\OxygenNotIncluded" mod1-thermo-fluid # one
 #
 # Needs the .NET SDK (winget install Microsoft.DotNet.SDK.8), the game's install folder (ONI_GAME
 # or -OniGame), and oni-framework-api cloned beside this repository and built first (its build.ps1).
@@ -43,7 +43,7 @@ function Invoke-Native([string]$What, [string]$Exe, [string[]]$Arguments) {
 }
 
 # git output, or $null when git is missing or the command fails (not a checkout, a shallow
-# clone, ...). The version stamp degrades to literals rather than stopping the build.
+# clone,...). The version stamp degrades to literals rather than stopping the build.
 function Get-GitOutput([string[]]$GitArgs) {
   if (-not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) { return $null }
   $saved = $ErrorActionPreference
@@ -127,7 +127,7 @@ try {
   $env:ONI_GAME = Get-OniGame $OniGame
   $dotnet = Find-DotnetSdk
 
-  if (-not $Mods -or $Mods.Count -eq 0) { $Mods = @('mod1-thermo-fluid', 'mod2-matter-environment', 'mod5-automation-ic10') }
+  if (-not $Mods -or $Mods.Count -eq 0) { $Mods = @('mod1-thermo-fluid', 'mod2-matter-environment', 'mod3-dynamic-planet', 'mod4-planetary-logistics', 'mod5-automation-ic10', 'mod6-rocket-interiors', 'backwards-physics', 'real-water') }
 
   # The mods reference the framework's project from a checkout beside this one (see
   # Directory.Build.props), and that project only compiles after its own build script has
@@ -142,7 +142,7 @@ try {
 
   # GUARD: A FLAGSHIP MOD MAY NOT CALL Debug.LogError (see build.sh for why). Scans every mod,
   # not just the ones being built. Comment lines are exempt.
-  $files = @(Get-ChildItem -Path $repo -Directory -Filter 'mod*' | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Recurse -Filter '*.cs' -File })
+  $files = @(Get-ChildItem -Path $repo -Directory | Where-Object { $_.Name -like 'mod*' -or $_.Name -eq 'backwards-physics' -or $_.Name -eq 'real-water' } | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Recurse -Filter '*.cs' -File })
   $bad = @(Find-LogErrorCalls $files)
   if ($bad.Count -gt 0) {
     [Console]::Error.WriteLine('build.ps1: FAILED -- a flagship mod may not call Debug.LogError:')

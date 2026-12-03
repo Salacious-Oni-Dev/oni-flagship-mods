@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using HarmonyLib;
 using OniFramework;
 using UnityEngine;
@@ -13,7 +14,7 @@ namespace Mod1ThermoFluid
     //     region.SetBytes(...) on a by-value copy mutates the same buffer. No ref parameter and
     //     no transpiler is needed for the byte-write itself.
     //
-    //   * The real constraint is the SimDLL's WaitIdle(), which is game-thread only.
+    //   * The real constraint is the SimDLL's WaitIdle, which is game-thread only.
     //     PropertyTextures's per-cell callbacks run INSIDE GlobalJobManager.Run, across Klei's
     //     worker pool (the calling thread also processes work items). Calling into the native
     //     synchronization from several of those at once is a hang risk: it has exactly one
@@ -45,33 +46,33 @@ namespace Mod1ThermoFluid
     //     dominant mixture species' own colour with vanilla's binary alpha (255 present, 0
     //     absent). BoostColour pushes saturation and value up in HSV, keeping each species' hue,
     //     so a promoted room looks obviously different rather than measurably different.
-    /// <summary>
-    /// The game-thread half of the overlay override: one native batch query per frame, shared by
-    /// every property that needs it.
-    ///
-    /// WHY THE WORK IS SPLIT IN TWO. `UpdateTextureThreaded` dispatches sixteen-row strips to
-    /// `GlobalJobManager.Run` and does not return until every worker has finished, so doing all
-    /// the per-cell work in a postfix would run it on the game thread, serially, after all of
-    /// Klei's threaded writes -- about 0.13 ms a frame of pure critical path on a late-game save,
-    /// 9 % of `PropertyTextures.LateUpdate`.
-    ///
-    /// It could not simply be moved. The per-cell callbacks run on Klei's worker pool, and
-    /// `GasMixtureFacade.TryGetBatch` is a `WaitIdle()` rendezvous with the sim thread that
-    /// `sim/simdll.cpp` documents as game-thread-only: `g_worker.busy`/`g_worker.done` have
-    /// exactly one writer and one waiter in mind, and the done event is auto-reset, so a second
-    /// concurrent waiter can block forever past a `SetEvent` another thread already consumed.
-    /// That hazard is why the query stays on the dispatcher.
-    ///
-    /// So the query stays here, on the game thread, in a PREFIX that runs before the strips are
-    /// dispatched -- and only the per-cell reads and writes, which touch nothing but vanilla's own
-    /// grid arrays and the locked texture buffer, move into the strips. Klei's own callbacks
-    /// already read exactly those fields from exactly those threads.
-    ///
-    /// The split pays a second time. Up to three properties match per frame and each would run its
-    /// own full query over the same rectangle: two mass passes every frame plus the gas colour when
-    /// the round robin reached it. They share one, so the game thread does one query instead of
-    /// up to three, and runs none of the per-cell loops.
-    /// </summary>
+    // <summary>
+    // The game-thread half of the overlay override: one native batch query per frame, shared by
+    // every property that needs it.
+    //
+    // WHY THE WORK IS SPLIT IN TWO. `UpdateTextureThreaded` dispatches sixteen-row strips to
+    // `GlobalJobManager.Run` and does not return until every worker has finished, so doing all
+    // the per-cell work in a postfix would run it on the game thread, serially, after all of
+    // Klei's threaded writes -- about 0.13 ms a frame of pure critical path on a late-game save,
+    // 9 % of `PropertyTextures.LateUpdate`.
+    //
+    // It could not simply be moved. The per-cell callbacks run on Klei's worker pool, and
+    // `GasMixtureFacade.TryGetBatch` is a `WaitIdle` rendezvous with the sim thread that
+    // `sim/simdll.cpp` documents as game-thread-only: `g_worker.busy`/`g_worker.done` have
+    // exactly one writer and one waiter in mind, and the done event is auto-reset, so a second
+    // concurrent waiter can block forever past a `SetEvent` another thread already consumed.
+    // That hazard is why the query stays on the dispatcher.
+    //
+    // So the query stays here, on the game thread, in a PREFIX that runs before the strips are
+    // dispatched -- and only the per-cell reads and writes, which touch nothing but vanilla's own
+    // grid arrays and the locked texture buffer, move into the strips. Klei's own callbacks
+    // already read exactly those fields from exactly those threads.
+    //
+    // The split pays a second time. Up to three properties match per frame and each would run its
+    // own full query over the same rectangle: two mass passes every frame plus the gas colour when
+    // the round robin reached it. They share one, so the game thread does one query instead of
+    // up to three, and runs none of the per-cell loops.
+    // </summary>
     internal sealed class OverlayBatch
     {
         /// <summary>
@@ -84,7 +85,7 @@ namespace Mod1ThermoFluid
         ///
         /// A worker never checks which frame this is for, and MUST NOT: `Time.frameCount` is a
         /// main-thread-only Unity API, and a development build throws on it rather than quietly
-        /// answering. It does not
+        /// answering, which is how FastTrack's job manager dies on this same install. It does not
         /// need to check. Our prefix runs immediately before every dispatch whose callback we
         /// postfix, in the same frame, on the same thread -- so what a strip reads here was
         /// written for the dispatch it is part of, or is null.
@@ -258,7 +259,7 @@ namespace Mod1ThermoFluid
     /// arms the batch the per-property strips below consume.
     ///
     /// `UpdateTextureThreaded` is called for every texture property this component manages
-    /// (StateChange, GasPressure, Temperature, ...), not just the ones we override, and its
+    /// (StateChange, GasPressure, Temperature,...), not just the ones we override, and its
     /// `update_texture_cb` parameter is `PropertyTextures.WorkItem.Callback` -- a PRIVATE nested
     /// delegate type this mod's assembly cannot name at compile time. Declared as `object` here
     /// instead: Harmony binds patch parameters by name, not by exact type, and a delegate is a
@@ -279,8 +280,11 @@ namespace Mod1ThermoFluid
                     return;
                 }
 
+                // From 761015 the three callbacks are our StripHook wrappers (see PropertyTexturesStripHooks);
+                // before it they are Klei's own methods, named.
                 string name = cb.Method.Name;
-                if (name != "UpdateSolidLiquidGasMass"
+                if (!(cb.Target is PropertyTexturesStripHooks.StripHook)
+                    && name != "UpdateSolidLiquidGasMass"
                     && name != "UpdateSolidLiquidGasMassForLight"
                     && name != "UpdateGasColour")
                 {
@@ -299,48 +303,101 @@ namespace Mod1ThermoFluid
     }
 
     /// <summary>
-    /// `Property.SolidLiquidGasMass`, per strip, on a worker thread.
+    /// The three per-strip overrides, each run after Klei's own callback on the same worker strip:
+    /// <list type="bullet">
+    /// <item>`Property.SolidLiquidGasMass`: the callback forwards to the implementation with
+    /// `diferenciateImpermeable: true`. Hooking the callback rather than the implementation keeps
+    /// the two mass properties distinguishable.</item>
+    /// <item>`Property.SolidLiquidGasMassForLight`: the same with `diferenciateImpermeable: false`,
+    /// the only difference between the two properties on Klei's side as well.</item>
+    /// <item>`Property.GasColour`: the property that actually paints a gas cell's visible tint; the
+    /// mass property's alpha channel has no confirmed visible consumer at all.</item>
+    /// </list>
     ///
-    /// The callback the game dispatches is the five-argument wrapper, which forwards to the
-    /// six-argument implementation with `diferenciateImpermeable: true`. Patching the wrapper
-    /// rather than the implementation keeps the two mass properties distinguishable, which is
-    /// exactly what the old dispatcher postfix had to recover from the delegate's name.
+    /// TWO SHAPES OF THE SAME CALLBACK. Up to 744825 each is a private static method, patched with a
+    /// Harmony postfix. From 761015 (the game's PropertyTextures) each is a private
+    /// static `WorkItem.Callback` FIELD holding an anonymous delegate, so there is no method of that
+    /// name for Harmony to find, and an attributed patch made PatchAll throw and skip every later
+    /// patch class of this mod. The field is the one upstream point every
+    /// dispatch reads (PropertyTextures passes it to UpdateTextureThreaded), so it is replaced
+    /// once with a <see cref="StripHook"/> that calls Klei's delegate and then the override.
+    /// `WorkItem.Callback` is a private nested type this assembly cannot name, hence
+    /// Delegate.CreateDelegate against the field's runtime type.
     /// </summary>
-    [HarmonyPatch(typeof(PropertyTextures), "UpdateSolidLiquidGasMass",
-        new[] { typeof(TextureRegion), typeof(int), typeof(int), typeof(int), typeof(int) })]
-    internal static class PropertyTextures_UpdateSolidLiquidGasMass
+    internal static class PropertyTexturesStripHooks
     {
-        private static void Postfix(TextureRegion region, int x0, int y0, int x1, int y1)
+        private static readonly Type[] StripArgs =
+            { typeof(TextureRegion), typeof(int), typeof(int), typeof(int), typeof(int) };
+
+        internal static void Install(Harmony harmony)
+        {
+            Hook(harmony, "UpdateSolidLiquidGasMass", nameof(MassPostfix));
+            Hook(harmony, "UpdateSolidLiquidGasMassForLight", nameof(MassForLightPostfix));
+            Hook(harmony, "UpdateGasColour", nameof(GasColourPostfix));
+        }
+
+        private static void Hook(Harmony harmony, string name, string postfixName)
+        {
+            MethodInfo postfix = AccessTools.Method(typeof(PropertyTexturesStripHooks), postfixName);
+            FieldInfo field = AccessTools.Field(typeof(PropertyTextures), name);
+            if (field != null && field.IsStatic && typeof(Delegate).IsAssignableFrom(field.FieldType))
+            {
+                Delegate original = (Delegate)field.GetValue(null);
+                if (original == null || original.Target is StripHook)
+                {
+                    return;
+                }
+
+                var hook = new StripHook(
+                    (StripCallback)Delegate.CreateDelegate(typeof(StripCallback), original.Target, original.Method),
+                    (StripCallback)Delegate.CreateDelegate(typeof(StripCallback), postfix));
+                field.SetValue(null, Delegate.CreateDelegate(field.FieldType, hook, nameof(StripHook.Invoke)));
+                return;
+            }
+
+            MethodInfo method = AccessTools.Method(typeof(PropertyTextures), name, StripArgs);
+            if (method == null)
+            {
+                Debug.LogWarning("[Mod1ThermoFluid] PropertyTextures." + name
+                    + " is neither a callback field nor a method; its gas overlay override is off");
+                return;
+            }
+
+            harmony.Patch(method, postfix: new HarmonyMethod(postfix));
+        }
+
+        internal delegate void StripCallback(TextureRegion region, int x0, int y0, int x1, int y1);
+
+        /// <summary>Klei's callback, then ours, on the same strip and thread.</summary>
+        internal sealed class StripHook
+        {
+            private readonly StripCallback original;
+            private readonly StripCallback after;
+
+            internal StripHook(StripCallback original, StripCallback after)
+            {
+                this.original = original;
+                this.after = after;
+            }
+
+            public void Invoke(TextureRegion region, int x0, int y0, int x1, int y1)
+            {
+                original(region, x0, y0, x1, y1);
+                after(region, x0, y0, x1, y1);
+            }
+        }
+
+        private static void MassPostfix(TextureRegion region, int x0, int y0, int x1, int y1)
         {
             OverlayStrips.ApplyGasMixtureOverrides(region, x0, y0, x1, y1, diferenciateImpermeable: true);
         }
-    }
 
-    /// <summary>
-    /// `Property.SolidLiquidGasMassForLight`, per strip, on a worker thread. Same implementation
-    /// as above with `diferenciateImpermeable: false`, which is the only difference between the
-    /// two properties on Klei's side as well.
-    /// </summary>
-    [HarmonyPatch(typeof(PropertyTextures), "UpdateSolidLiquidGasMassForLight",
-        new[] { typeof(TextureRegion), typeof(int), typeof(int), typeof(int), typeof(int) })]
-    internal static class PropertyTextures_UpdateSolidLiquidGasMassForLight
-    {
-        private static void Postfix(TextureRegion region, int x0, int y0, int x1, int y1)
+        private static void MassForLightPostfix(TextureRegion region, int x0, int y0, int x1, int y1)
         {
             OverlayStrips.ApplyGasMixtureOverrides(region, x0, y0, x1, y1, diferenciateImpermeable: false);
         }
-    }
 
-    /// <summary>
-    /// `Property.GasColour`, per strip, on a worker thread. This is the property that actually
-    /// paints a gas cell's visible tint; the mass property's alpha channel has no confirmed
-    /// visible consumer at all.
-    /// </summary>
-    [HarmonyPatch(typeof(PropertyTextures), "UpdateGasColour",
-        new[] { typeof(TextureRegion), typeof(int), typeof(int), typeof(int), typeof(int) })]
-    internal static class PropertyTextures_UpdateGasColour
-    {
-        private static void Postfix(TextureRegion region, int x0, int y0, int x1, int y1)
+        private static void GasColourPostfix(TextureRegion region, int x0, int y0, int x1, int y1)
         {
             OverlayStrips.ApplyGasColourOverrides(region, x0, y0, x1, y1);
         }
@@ -375,7 +432,7 @@ namespace Mod1ThermoFluid
         /// uses,
         /// but only far enough to know a promoted cell structurally MUST be gas/vacuum right
         /// now (a room only ever spans open, non-solid cells -- `gas_rooms.h`'s `IsOpenCell`) -- the solid/impermeable/liquid checks below
-        /// read vanilla's own STRUCTURAL fields (`Element.IsSolid`, `Grid.LiquidImpermeable`,
+        /// read vanilla's own game-specific behavior fields (`Element.IsSolid`, `Grid.LiquidImpermeable`,
         /// `Element.IsLiquid`), which promotion never touches (only gas-phase mass/temperature
         /// transport is redirected), so trusting them here is safe even for a promoted cell --
         /// and doubles as the item-7 safety net: a promoted cell that solidified/liquefied
@@ -536,7 +593,7 @@ namespace Mod1ThermoFluid
         /// CO2-dominant cell rendered as red, not CO2's own (colourless) tint boosted. Any
         /// species whose raw colour is gray enough to have no meaningful hue needs a
         /// substitute hue that still distinguishes it from other species -- picked
-        /// deterministically from `elementIdx` (stable across a session, cheap, no lookup
+        /// deterministically from `elementIdx` (stable across one game process, cheap, no lookup
         /// table to maintain as new elements are added) rather than collapsing them all to
         /// one arbitrary colour.
         /// </summary>

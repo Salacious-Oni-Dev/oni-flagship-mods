@@ -22,7 +22,7 @@ namespace Mod2MatterEnvironment
     /// STATIONEERS has no mash tun. Its sugar is a dry item made by grinding a whole plant
     /// (ReagentProcessor, rocketstation_Data/StreamingAssets/Data/reagentgrinder.xml:13-19 in the
     /// Stationeers install: 1 ItemSugarCane -> 5 ItemSugar), not a solution, because its
-    /// liquids are atmosphere moles with no room for a solute -- STRUCTURAL; the mash tun itself
+    /// liquids are atmosphere moles with no room for a solute -- game-specific behavior; the mash tun itself
     /// has no twin in Stationeers.
     /// </summary>
     public class MashTunConfig : IBuildingConfig

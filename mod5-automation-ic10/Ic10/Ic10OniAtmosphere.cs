@@ -51,7 +51,7 @@ namespace Ic10
         // not there. Mod 2 adds Nitrogen, LiquidNitrogen, Pollutant and LiquidPollutant
         // under these ids.
         //
-        // Same id on both sides, except three: Stationeers' PollutedWater is ONI's
+        // Same id on both sides, except three: the corresponding PollutedWater in Stationeers is ONI's
         // DirtyWater, its LiquidAlcohol is Ethanol, its LiquidSodiumChloride is MoltenSalt.
         public static readonly KeyValuePair<string, string>[] Ratios =
         {

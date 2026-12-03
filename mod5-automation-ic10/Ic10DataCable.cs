@@ -146,7 +146,7 @@ namespace Mod5AutomationIc10
     //
     // WHERE IT DIFFERS FROM VANILLA'S BRIDGE. Vanilla's sits on the automation gate layer
     // and claims only its two end cells there, through its automation ports. This one has
-    // no ports, so it takes a layer of its own (a third unused one, see Ic10DataGrid) and
+    // no ports, so it takes a layer of its own and
     // claims all three of its cells on it: two data bridges cannot cross each other, and
     // nothing else is ever in their way.
     public class Ic10DataBridgeConfig : IBuildingConfig
@@ -788,14 +788,60 @@ namespace Mod5AutomationIc10
         }
     }
 
+    // A template's cable keeps its joins. TemplateLoader.PlaceUtilityConnection sets the
+    // `connections` of a stamped Wire, conduit, logic wire or travel tube through a switch on
+    // the prefab id (TemplateLoader) and has no default case, so a stamped data
+    // cable arrived with every join cut. This does for the cable what that switch does for a
+    // Wire, through the visualizer the rig's own BuildPath uses.
+    // Handles PrefabAliases.UtilityConnectionPlaced, was a
+    // TemplateLoader.PlaceUtilityConnection postfix. bc.id reads as the base id there.
+    internal static class TemplateLoader_PlaceUtilityConnection_Ic10
+    {
+        internal static void Hook()
+        {
+            OniFramework.PrefabAliases.UtilityConnectionPlaced += OnPlaced;
+        }
+
+        private static void OnPlaced(GameObject spawned, TemplateClasses.Prefab bc, int rootCell)
+        {
+            if (spawned == null || bc == null || bc.id != Ic10DataCableConfig.Id || bc.connections == 0)
+            {
+                return;
+            }
+            KAnimGraphTileVisualizer visualizer = spawned.GetComponent<KAnimGraphTileVisualizer>();
+            if (visualizer == null)
+            {
+                return;
+            }
+            // A frame later, as vanilla's Wire.SetFirstFrameCallback does (Wire): the
+            // visualizer has no such callback of its own, so the same one-frame coroutine.
+            visualizer.StartCoroutine(JoinNextFrame(visualizer, (UtilityConnections)bc.connections));
+        }
+
+        private static System.Collections.IEnumerator JoinNextFrame(KAnimGraphTileVisualizer visualizer,
+            UtilityConnections connections)
+        {
+            yield return null;
+            if (visualizer != null)
+            {
+                visualizer.UpdateConnections(connections);
+                visualizer.Refresh();
+            }
+        }
+    }
+
     // The pipe managers are updated by Game.Update; so is this one. Before it, not after:
     // Game.Update runs the sim callbacks, and a chip that ticks there must not see the
     // networks of the frame before (a program could run once against a network whose cable
     // had just been removed).
-    [HarmonyPatch(typeof(Game), "Update")]
     internal static class Game_Update_Ic10DataGrid
     {
-        private static void Prefix()
+        internal static void Hook()
+        {
+            OniFramework.GameEvents.FrameStarting += OnFrameStarting;
+        }
+
+        private static void OnFrameStarting()
         {
             Ic10DataGrid grid = Ic10DataGrid.Current;
             if (grid != null)

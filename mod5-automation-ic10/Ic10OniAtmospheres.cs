@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Mod5AutomationIc10
 {
     // The air of a cell and the contents of a pipe network, handed to the adapter
-    // (Ic10/Ic10OniAtmosphere.cs) through the framework's facades. Nothing here decides what a logic type means.
+    // through the framework's facades. Nothing here decides what a logic type means.
     //
     // Run in the game with the SDK's replacement SimDLL only (TotalMoles, Temperature, Pressure
     // from its gas law, pipe sensors). Without it, Pressure is not answered and the other
@@ -33,14 +33,14 @@ namespace Mod5AutomationIc10
             return GasMixtureFacade.TryGetTemperature(cell, out kelvin) ? kelvin : 0.0;
         }
 
-        // Ic10Math.Hash of the element's id, by its index in ElementLoader.elements.
+        // Ic10Math.Hash of the element's name (Ic10ElementNames), by its index in ElementLoader.elements.
         public static int HashOf(int elementIdx)
         {
             int hash;
             if (!ElementHashes.TryGetValue(elementIdx, out hash))
             {
                 List<Element> elements = ElementLoader.elements;
-                hash = elementIdx >= 0 && elementIdx < elements.Count ? Ic10Math.Hash(elements[elementIdx].id.ToString()) : 0;
+                hash = elementIdx >= 0 && elementIdx < elements.Count ? Ic10ElementNames.HashOf(elements[elementIdx]) : 0;
                 ElementHashes[elementIdx] = hash;
             }
             return hash;

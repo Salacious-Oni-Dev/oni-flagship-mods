@@ -27,16 +27,16 @@ namespace Mod1ThermoFluid
     /// driven once a second from <see cref="PipeStressMonitor"/>, and these two buildings are
     /// exactly what Stationeers' are: mass movers with a rate rule.
     ///
-    ///   CONDENSATION VALVE -- gas pipe in, liquid pipe out. Drains standing condensate out of the
-    ///   gas network at Stationeers' own rate cap and dispenses it into a liquid conduit.
+    /// CONDENSATION VALVE -- gas pipe in, liquid pipe out. Drains standing condensate out of the
+    /// gas network at Stationeers' own rate cap and dispenses it into a liquid conduit.
     ///
-    ///   PURGE VALVE -- liquid pipe in, gas pipe out. `english.xml`'s own description: "moves gas
-    ///   from the input liquid pipe to the output gas pipe aiming to keep the pressure of the
-    ///   input at the target setting." There is no PurgeValve class in Stationeers at all; it is a
-    ///   prefab of the `PressureRegulator` family in `RegulatorType.Downstream` mode, which
-    ///   targets the INPUT side and stops once input pressure is at or below setpoint. Moving gas
-    ///   only, out of a liquid line, is the whole point: it is what stops the line gas-locking as
-    ///   boil-off accumulates, and it is the control input for the cooling.
+    /// PURGE VALVE -- liquid pipe in, gas pipe out. `english.xml`'s own description: "moves gas
+    /// from the input liquid pipe to the output gas pipe aiming to keep the pressure of the
+    /// input at the target setting." There is no PurgeValve class in Stationeers at all; it is a
+    /// prefab of the `PressureRegulator` family in `RegulatorType.Downstream` mode, which
+    /// targets the INPUT side and stops once input pressure is at or below setpoint. Moving gas
+    /// only, out of a liquid line, is the whole point: it is what stops the line gas-locking as
+    /// boil-off accumulates, and it is the control input for the cooling.
     ///
     /// WHY THE PURGE VALVE IS A CONTROL AND NOT A DRAIN. Boiling absorbs latent heat -- that is
     /// the cooling. Boil-off raises the liquid line's headspace pressure, which raises its boiling
@@ -316,7 +316,7 @@ Object.DestroyImmediate(go.GetComponent<ConduitDispenser>());
         private const string LogPrefix = "[Mod1ThermoFluid] CONDVALVE: ";
 
         /// <summary>
-        /// `Chemistry.PipeVolume` (Stationeers), the absolute per-tick cap on
+        /// Stationeers' `Chemistry.PipeVolume`, the absolute per-tick cap on
         /// `CondensationValve.OnAtmosphericTick`'s `DrainLiquids` call.
         /// </summary>
         private const float MaxDrainLitresPerTick = 10f;

@@ -18,18 +18,18 @@ namespace Mod2MatterEnvironment
 	///
 	/// WHERE THE NUMBERS COME FROM, and which ones are choices. Everything Stationeers states is
 	/// taken from it directly, via this project's own reference notes
-	///:
+	/// :
 	///
-	///   - molar mass 28.0 g/mol
-	///   - specific heat 24.8 J/(mol*K), which is 0.886 J/(g*K) in the units ONI's element data
-	///     uses -- ONI wants per gram, Stationeers states per mole, and dividing by the molar mass
-	///     is the whole conversion
-	///   - latent heat of vaporisation 2000 J/mol
-	///   - liquid molar volume 0.04 L/mol
-	///   - vapour curve A = 2.079033884, B = 1.31202194555, in Stationeers' own
-	///     `EvaporationPressure(T) = A * T^B` (kPa) form
-	///   - heat capacity ratio 1.26, Stationeers' polyatomic bucket, which is the bucket it puts
-	///     Pollutant in
+	/// - molar mass 28.0 g/mol
+	/// - specific heat 24.8 J/(mol*K), which is 0.886 J/(g*K) in the units ONI's element data
+	/// uses -- ONI wants per gram, Stationeers states per mole, and dividing by the molar mass
+	/// is the whole conversion
+	/// - latent heat of vaporisation 2000 J/mol
+	/// - liquid molar volume 0.04 L/mol
+	/// - vapour curve A = 2.079033884, B = 1.31202194555, in Stationeers' own
+	/// `EvaporationPressure(T) = A * T^B` (kPa) form
+	/// - heat capacity ratio 1.26, Stationeers' polyatomic bucket, which is the bucket it puts
+	/// Pollutant in
 	///
 	/// What that curve IMPLIES, computed rather than assumed: Pollutant condenses at 19.34 K at one
 	/// atmosphere and its critical point lands at 433.9 K. It is a permanent gas at any temperature
@@ -37,13 +37,13 @@ namespace Mod2MatterEnvironment
 	/// 20.28 K). The liquid phase exists for completeness and for cryogenic work, not as something
 	/// a player will meet by accident.
 	///
-	/// Two values are CHOICES, because Stationeers does not model them per-gas and ONI requires
+	/// Two values are approximations, because Stationeers does not model them per-gas and ONI requires
 	/// them, and they are called out rather than buried:
-	///   - thermal conductivity 0.02 W/(m*K) for the gas, picked to sit between ONI's own
-	///     CarbonDioxide (0.0146) and ContaminatedOxygen (0.024), since Pollutant is that kind of
-	///     heavy contaminant gas; 0.1 for the liquid.
-	///   - toxicity 0.5, higher than ONI's ContaminatedOxygen (0.01) or Polluted Water (0.1),
-	///     because those are dilute contaminated substances and this is the contaminant itself.
+	/// - thermal conductivity 0.02 W/(m*K) for the gas, picked to sit between ONI's own
+	/// CarbonDioxide (0.0146) and ContaminatedOxygen (0.024), since Pollutant is that kind of
+	/// heavy contaminant gas; 0.1 for the liquid.
+	/// - toxicity 0.5, higher than ONI's ContaminatedOxygen (0.01) or Polluted Water (0.1),
+	/// because those are dilute contaminated substances and this is the contaminant itself.
 	///
 	/// NO SOLID PHASE. Stationeers has none, so inventing one would be inventing data. The liquid
 	/// declares itself as its own freezing target, which is vanilla's own way of writing "does not

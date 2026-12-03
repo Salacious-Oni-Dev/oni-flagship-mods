@@ -56,10 +56,10 @@ namespace Mod1ThermoFluid
         /// RequireOutputs&gt;(go, def.OutputConduitType != ConduitType.None)`) -- it is nothing to do with the building's own config, which is why it is
         /// invisible when reading these files. Its test is not "is the pipe full":
         ///
-        ///     private bool OutputPipeIsEmpty() {
+        ///     private bool OutputPipeIsEmpty {
         ///         if (ignoreFullPipe) return true;
         ///         bool result = true;
-        ///         if (connected) result = GetConduitFlow().IsConduitEmpty(utilityCell);
+        ///         if (connected) result = GetConduitFlow.IsConduitEmpty(utilityCell);
         ///         return result;
         ///     }
         ///
@@ -281,10 +281,10 @@ namespace Mod1ThermoFluid
     /// </summary>
     public enum VentDirection
     {
-        /// <summary>Room to pipe -- an extract. `Inward` (Stationeers).</summary>
+        /// <summary>Room to pipe -- an extract. Stationeers' `Inward`.</summary>
         Inward,
 
-        /// <summary>Pipe to room -- a supply. `Outward` (Stationeers).</summary>
+        /// <summary>Pipe to room -- a supply. Stationeers' `Outward`.</summary>
         Outward,
 
         /// <summary>
@@ -496,6 +496,43 @@ namespace Mod1ThermoFluid
         /// <summary>The Active Vent's inward species rotation (PumpMixtureToPipe).</summary>
         private int mixtureTurn;
 
+        /// <summary>The fraction every species of the current rotation leaves at, set at its first turn.</summary>
+        private float rotationFraction;
+
+        /// <summary>How many species the current rotation was started with.</summary>
+        private int rotationSpeciesCount;
+
+        /// <summary>
+        /// Probe, not saved: per species {turns, sum of fraction, sum of kg taken, sum of port Pa at the turn}.
+        /// </summary>
+        private readonly System.Collections.Generic.Dictionary<ushort, float[]> turnStatsBySpecies =
+            new System.Collections.Generic.Dictionary<ushort, float[]>();
+
+        /// <summary>Probe, not saved: ticks the inward Stationeers-rate pump had nothing to transfer.</summary>
+        private int zeroTransferTicks;
+
+        /// <summary>
+        /// THE DRAW TRACKS THE FLOW. Set by <see cref="PumpToPipe"/> and <see cref="PumpToRoom"/> each tick: the
+        /// moles this tick moves over the moles its rate cap allows, 0..1. <see cref="Sim200ms"/> bills the def's
+        /// full wattage times this fraction, so a vent trickling 0.001 kg/s costs a trickle, not its full 240 W.
+        ///
+        /// Vanilla's <c>EnergyConsumer.WattsUsed</c> is the whole <c>BaseWattageRating</c> while
+        /// <c>Operational.IsActive</c>, and this vent is active whenever any mass moved (<see cref="Sim200ms"/>), so
+        /// without this a vent moving a trace of gas drew its full rating.
+        ///
+        /// The fraction is the moles planned for the tick (the rate, setpoint and headroom clamps), not the moles
+        /// placed: on a managed run the mixture movers place all of it; on the Air Intake's one-species path a
+        /// refused parcel is still billed. The work's heat follows the draw: the framework's <c>PowerHeat</c> heats
+        /// by <c>WattsUsed</c>.
+        /// </summary>
+        private float rateFraction;
+
+        private EnergyConsumer energyConsumer;
+
+        /// <summary>Ticks each species was refused by the run, by element index. Not saved; a probe reads it.</summary>
+        private readonly System.Collections.Generic.Dictionary<ushort, int> refusedTicksBySpecies =
+            new System.Collections.Generic.Dictionary<ushort, int>();
+
         /// <summary>Scratch for the Active Vent's mixed-run pumps.</summary>
         private readonly System.Collections.Generic.List<ushort> mixtureSpecies =
             new System.Collections.Generic.List<ushort>();
@@ -530,6 +567,7 @@ namespace Mod1ThermoFluid
             base.OnSpawn();
             building = GetComponent<Building>();
             operational = GetComponent<Operational>();
+            energyConsumer = GetComponent<EnergyConsumer>();
             reversiblePort = GetComponent<OniFramework.ReversibleConduitPort>();
             if (ledgerElementIdx == null || ledgerElementIdx.Length != LedgerSlots)
             {
@@ -546,6 +584,7 @@ namespace Mod1ThermoFluid
             try
             {
                 MeasuredKgPerSecond = 0f;
+                rateFraction = 0f;
                 Tick(dt);
             }
             catch (System.Exception e)
@@ -559,6 +598,13 @@ namespace Mod1ThermoFluid
             if (operational != null)
             {
                 operational.SetActive(MeasuredKgPerSecond > 0f);
+            }
+            // Billed by CircuitManager.Sim200msLast (CircuitManager) after this tick, so this
+            // tick's flow is what this tick pays for. See rateFraction.
+            if (energyConsumer != null && building != null)
+            {
+                energyConsumer.BaseWattageRating = building.Def.EnergyConsumptionWhenActive
+                    * (MeasuredKgPerSecond > 0f ? rateFraction : 0f);
             }
         }
 
@@ -595,6 +641,20 @@ namespace Mod1ThermoFluid
             {
                 return;
             }
+            // THE AIR INTAKE LEVELS ITS OWN RUN TOO. Left to vanilla's per-tile mover, an
+            // intake's run carrying more than one species freezes: a tile moves only into Vacuum or
+            // its own element (ConduitFlow.UpdateConduit), so a trace of carbon dioxide or helium on
+            // the tile a consumer reads holds every kilogram of oxygen behind it. The Mars lander's
+            // 4-tile intake line sat at O2 0.19 | He 0.01 | O2 2.32 | CO2 0.01 with its bridge
+            // draining 0.02 kg/s of trace. Levelled as one mixture the
+            // species take turns on every tile, so what leaves is the run's composition. Before the
+            // room checks below so a run is still levelled while its room is empty or the pipe sits
+            // at the setpoint, the two states that stall. An Active Vent levels after its pump
+            // (StationeersRate, below) and is left exactly as it was.
+            if (Direction == VentDirection.Inward && !StationeersRate)
+            {
+                LevelOwnRun(pipeCell);
+            }
             if (!PipeNetworkFacade.TryReadNetwork(pipeCell, PipeContentType.Gas,
                     out PipeNetworkReading pipe))
             {
@@ -609,8 +669,13 @@ namespace Mod1ThermoFluid
             if (!GasMixtureFacade.IsRoomOwned(origin))
             {
                 PromoteOwnRoom(origin);
+                if (inOpenPlanet)
+                {
+                    OpenAirFallback(pipeCell, pipe, origin, dt);
+                }
                 return;
             }
+            inOpenPlanet = false;
             int roomCellCount;
             float roomPressurePa;
             if (!CollectAndMeasure(origin, out roomPressurePa, out roomCellCount))
@@ -680,8 +745,8 @@ namespace Mod1ThermoFluid
         /// The same call Compressor.cs makes on its lines. A gas run is levelled as one mixture, species by tile, and the
         /// vent pumps air into and out of it whole (PumpMixtureToPipe, ReleaseMixtureToRoom). Levelling also lets the pipe overlay's arrows and vanilla's
         /// moving blobs show the flow along the run (PipeFlowField's levelled solver).
-        /// Active Vent only (<see cref="StationeersRate"/>); the Air Intake's and Diffuser's runs
-        /// were not asked about and AIRLOOP is tuned on them.
+        /// Active Vent (<see cref="StationeersRate"/>, after its pump) and the Air Intake (every
+        /// tick, before its pump; see Tick). The Diffuser's run is not levelled.
         /// </summary>
         private static void LevelOwnRun(int pipeCell)
         {
@@ -707,10 +772,34 @@ namespace Mod1ThermoFluid
         /// </summary>
         private void PromoteOwnRoom(int origin)
         {
+            if (openPlanetHold > 0)
+            {
+                openPlanetHold--;
+                return;
+            }
             GasMixtureFacade.PromoteWithGasResult result = GasMixtureFacade.PromoteRoomWithGas(origin, out float movedKg);
             if (result == GasMixtureFacade.PromoteWithGasResult.Promoted
                 || result == GasMixtureFacade.PromoteWithGasResult.AlreadyPromoted)
             {
+                inOpenPlanet = false;
+                return;
+            }
+            // The open planetary atmosphere cannot become a room. Do not fall back to PromoteRoom:
+            // promoting the sky would let the planetary boundary add gas without bound. Retry only every
+            // OpenPlanetHoldTicks to limit sim-thread rendezvous. Once walls seal the space, the next
+            // request can succeed. Until then, OpenAirFallback uses the stock Gas Pump or Gas Vent behavior
+            // on the game's gas cells.
+            if (result == GasMixtureFacade.PromoteWithGasResult.RefusedOpenPlanet)
+            {
+                openPlanetHold = OpenPlanetHoldTicks;
+                inOpenPlanet = true;
+                if (!warnedOpenPlanet)
+                {
+                    warnedOpenPlanet = true;
+                    Debug.Log(LogPrefix + "vent at cell " + origin + " stands in the open planet's air, which "
+                        + "the new engine never owns; it pumps vanilla gas as a stock Gas Pump or Gas Vent until its "
+                        + "room is sealed from the sky.");
+                }
                 return;
             }
             GasMixtureFacade.PromoteRoom(origin);
@@ -727,6 +816,139 @@ namespace Mod1ThermoFluid
 
         private int promoteAttempts;
         private bool warnedNoRoom;
+        private const int OpenPlanetHoldTicks = 50;
+        private int openPlanetHold;
+        private bool warnedOpenPlanet;
+
+        /// <summary>True from a RefusedOpenPlanet answer until the vent's room is owned or promoted.</summary>
+        private bool inOpenPlanet;
+
+        /// <summary>GasPumpConfig (consumptionRate) and:39 (consumptionRadius).</summary>
+        private const float VanillaPumpKgPerSecond = 0.5f;
+        private const int VanillaPumpRadius = 2;
+
+        /// <summary>GasVentConfig (Vent.overpressureMass) and ConduitFlow.MAX_GAS_MASS, the most one tile
+        /// delivers a second.</summary>
+        private const float VanillaVentOverpressureKg = 2f;
+        private const float VanillaVentKgPerSecond = 1f;
+
+        /// <summary>Never more of a cell than this share in one tick: RemoveVanillaMass is a message, applied
+        /// after this tick's read, and the cell must still hold what the run already accepted.</summary>
+        private const float VanillaCellTakeShare = 0.9f;
+
+        private readonly System.Collections.Generic.List<int> openAirCells = new System.Collections.Generic.List<int>();
+        private readonly System.Collections.Generic.List<GasMixtureFacade.GasParcel> openAirParcels =
+            new System.Collections.Generic.List<GasMixtureFacade.GasParcel>();
+
+        /// <summary>
+        /// THE OPEN-AIR FALLBACK. A vent the sim refuses a room
+        /// to works as
+        /// vanilla's machine would on vanilla's gas, which is what the open planet holds:
+        /// <list type="bullet">
+        /// <item>Inward: the stock Gas Pump (GasPumpConfig, Pump.cs): up to 0.5 kg/s from the gas cells
+        /// within 2 tiles, each in proportion to what it holds, into the vent's run as one mixture
+        /// (GasMixtureFacade.AddToGasRun), each cell giving exactly what the run accepted of it. Stops at the
+        /// duct setpoint, as <see cref="PumpToPipe"/> does.</item>
+        /// <item>Outward: the stock Gas Vent (GasVentConfig, Vent): up to 1 kg/s of the run's
+        /// mixture (GasMixtureFacade.RemoveFromGasRun) into the vent's own cell, while that cell holds less than
+        /// 2 kg and is not solid, by the same call vanilla's Exhaust makes (SimMessages.AddRemoveSubstance).</item>
+        /// </list>
+        /// A Passive vent moves nothing here: vanilla has no passive vent to fall back to. The draw is billed by the
+        /// same rateFraction as the room path. DIVERGENCE: Stationeers'
+        /// ActiveVent works the world atmosphere at its own rate (ActiveVent.OnAtmosphericTick); this uses vanilla's.
+        /// </summary>
+        private void OpenAirFallback(int pipeCell, PipeNetworkReading pipe, int origin, float dt)
+        {
+            if (Direction == VentDirection.Inward)
+            {
+                if (pipe.PressurePa >= internalPressurePa)
+                {
+                    return;
+                }
+                float budgetKg = VanillaPumpKgPerSecond * dt;
+                openAirCells.Clear();
+                float totalKg = 0f;
+                Grid.CellToXY(origin, out int ox, out int oy);
+                byte world = Grid.WorldIdx[origin];
+                for (int dy = -VanillaPumpRadius; dy <= VanillaPumpRadius; dy++)
+                {
+                    for (int dx = -VanillaPumpRadius; dx <= VanillaPumpRadius; dx++)
+                    {
+                        int c = Grid.XYToCell(ox + dx, oy + dy);
+                        if (!Grid.IsValidCell(c) || Grid.WorldIdx[c] != world || !Grid.Element[c].IsGas
+                            || Grid.Mass[c] <= 0f || Grid.Temperature[c] <= 0f || GasMixtureFacade.IsRoomOwned(c))
+                        {
+                            continue;
+                        }
+                        openAirCells.Add(c);
+                        totalKg += Grid.Mass[c];
+                    }
+                }
+                if (totalKg <= 0f)
+                {
+                    return;
+                }
+                float share = Mathf.Min(1f, budgetKg / totalKg) * VanillaCellTakeShare;
+                float movedKg = 0f;
+                for (int i = 0; i < openAirCells.Count; i++)
+                {
+                    int c = openAirCells[i];
+                    float wantKg = Grid.Mass[c] * share;
+                    if (wantKg <= 0f)
+                    {
+                        continue;
+                    }
+                    float accepted = GasMixtureFacade.AddToGasRun(pipeCell, Grid.Element[c].id, wantKg, Grid.Temperature[c]);
+                    if (accepted <= 0f)
+                    {
+                        break;
+                    }
+                    GasMixtureFacade.RemoveVanillaMass(c, accepted);
+                    movedKg += accepted;
+                }
+                if (movedKg > 0f)
+                {
+                    DrawnKg += movedKg;
+                    MeasuredKgPerSecond = movedKg / dt;
+                    rateFraction = Mathf.Clamp01(movedKg / budgetKg);
+                }
+                return;
+            }
+            if (Direction != VentDirection.Outward)
+            {
+                return;
+            }
+            if (Grid.Solid[origin] || Grid.Mass[origin] >= VanillaVentOverpressureKg
+                || pipe.TotalMassKg <= 0f || pipe.TotalMoles <= 0f)
+            {
+                return;
+            }
+            float ventBudgetKg = Mathf.Min(VanillaVentKgPerSecond * dt, pipe.TotalMassKg);
+            float moles = ventBudgetKg * pipe.TotalMoles / pipe.TotalMassKg;
+            openAirParcels.Clear();
+            if (GasMixtureFacade.RemoveFromGasRun(pipeCell, moles, openAirParcels) <= 0f)
+            {
+                return;
+            }
+            float releasedKg = 0f;
+            for (int p = 0; p < openAirParcels.Count; p++)
+            {
+                GasMixtureFacade.GasParcel parcel = openAirParcels[p];
+                if (parcel.MassKg <= 0f)
+                {
+                    continue;
+                }
+                SimMessages.AddRemoveSubstance(origin, parcel.Element, CellEventLogger.Instance.ExhaustSimUpdate,
+                    parcel.MassKg, parcel.TemperatureK, byte.MaxValue, 0);
+                releasedKg += parcel.MassKg;
+            }
+            if (releasedKg > 0f)
+            {
+                ReleasedKg += releasedKg;
+                MeasuredKgPerSecond = releasedKg / dt;
+                rateFraction = Mathf.Clamp01(releasedKg / (VanillaVentKgPerSecond * dt));
+            }
+        }
 
         /// <summary>The volume the rate cap is sized over: with <see cref="StationeersRate"/> the
         /// cells this vent breathes through this tick (at most <see cref="PortCells"/>, 8 m3,
@@ -821,16 +1043,22 @@ namespace Mod1ThermoFluid
             // over its one cell's volume. With StationeersRate both are read and sized over the
             // vent's own cells (SetpointPressurePa, RateVolumeM3); otherwise the setpoint is the
             // room's, its mean pressure over its volume.
+            float rateMoles = AtmosphereFacade.MolesFromPressurePa(ratePa, RateVolumeM3(roomVolumeM3), temperatureK);
             float allowedByRoom = Mathf.Min(
-                AtmosphereFacade.MolesFromPressurePa(ratePa, RateVolumeM3(roomVolumeM3), temperatureK),
+                rateMoles,
                 AtmosphereFacade.MolesFromPressurePa(roomExcessPa, RateVolumeM3(roomVolumeM3), temperatureK));
             float allowedByPipe = AtmosphereFacade.MolesFromPressurePa(
                 internalPressurePa - pipe.PressurePa, pipeVolumeM3, temperatureK);
             float transferMoles = Mathf.Min(allowedByRoom, allowedByPipe);
             if (transferMoles <= 0f)
             {
+                if (StationeersRate)
+                {
+                    zeroTransferTicks++;
+                }
                 return;
             }
+            rateFraction = rateMoles > 0f ? Mathf.Clamp01(transferMoles / rateMoles) : 1f;
             if (StationeersRate)
             {
                 PumpMixtureToPipe(pipeCell, transferMoles, temperatureK, dt);
@@ -842,7 +1070,7 @@ namespace Mod1ThermoFluid
             // not work: a conduit tile holds one element and `AddElement` returns 0 outright for a
             // second, so whichever species was listed first won every tick. The live run drew
             // 5.042 kg out of air that was 1% carbon dioxide and extracted 0.000 kg of it.
-            ushort speciesIdx = ChooseSpecies();
+            ushort speciesIdx = ChooseSpecies(transferMoles);
             if (speciesIdx == ushort.MaxValue || speciesIdx >= ElementLoader.elements.Count)
             {
                 return;
@@ -961,6 +1189,20 @@ namespace Mod1ThermoFluid
             // nothing reads it, while the run had already accepted it. In one airlock
             // test the 4.6 kg chamber put 8.3 kg into its pipe and 87 kPa of hidden gas
             // surfaced once the mixture emptied.
+            // THE FRACTION IS SET ONCE A ROTATION AND HELD FOR EVERY SPECIES IN IT. Computed fresh
+            // each tick it followed the port's pressure, and the turn after oxygen's always found
+            // the port drawn down: lander, 269 turns each, mean fraction
+            // helium 0.0204, oxygen 0.0204, carbon dioxide 0.0099 (port 191.9 kPa at its turn
+            // against 196.3 kPa at oxygen's), so carbon dioxide left at half its share and the
+            // scrubber downstream could not hold the cabin. A change in the species list starts
+            // a new rotation, so a held fraction never carries across one.
+            if (mixtureSpecies.Count != rotationSpeciesCount || mixtureTurn % mixtureSpecies.Count == 0)
+            {
+                rotationSpeciesCount = mixtureSpecies.Count;
+                rotationFraction = fraction;
+                mixtureTurn = 0;
+            }
+            fraction = rotationFraction;
             ushort speciesIdx = mixtureSpecies[mixtureTurn++ % mixtureSpecies.Count];
             portMassBySpecies.TryGetValue(speciesIdx, out float availableKg);
             float temperatureK = SpeciesTemperatureK(speciesIdx, fallbackTemperatureK);
@@ -969,10 +1211,21 @@ namespace Mod1ThermoFluid
                 : Mathf.Min(availableKg, availableKg * fraction * mixtureSpecies.Count);
             float accepted = GasMixtureFacade.AddToGasRun(pipeCell,
                 ElementLoader.elements[speciesIdx].id, wantKg, temperatureK);
+            if (!turnStatsBySpecies.TryGetValue(speciesIdx, out float[] turnStats))
+            {
+                turnStats = new float[4];
+                turnStatsBySpecies[speciesIdx] = turnStats;
+            }
+            turnStats[0] += 1f;
+            turnStats[1] += fraction;
+            turnStats[2] += Mathf.Max(accepted, 0f);
+            turnStats[3] += portPressurePa;
             if (accepted <= 0f)
             {
                 // The run is full, or has no tile left for one more species. This species stays
                 // in the room this tick; the rotation moves on.
+                refusedTicksBySpecies.TryGetValue(speciesIdx, out int refused);
+                refusedTicksBySpecies[speciesIdx] = refused + 1;
                 return;
             }
             RemoveFromReach(speciesIdx, accepted / availableKg);
@@ -1059,10 +1312,15 @@ namespace Mod1ThermoFluid
                 pipe.PressurePa - internalPressurePa, pipeVolumeM3, temperatureK);
             // Setpoint and rate cap over the same volume, as in PumpToPipe.
             float roomHeadroomPa = Mathf.Max(0f, externalPressurePa - SetpointPressurePa(roomPressurePa));
+            float rateMoles = AtmosphereFacade.MolesFromPressurePa(ratePa, RateVolumeM3(roomVolumeM3), temperatureK);
             float roomHeadroomMoles = Mathf.Min(
-                AtmosphereFacade.MolesFromPressurePa(ratePa, RateVolumeM3(roomVolumeM3), temperatureK),
+                rateMoles,
                 AtmosphereFacade.MolesFromPressurePa(roomHeadroomPa, RateVolumeM3(roomVolumeM3), temperatureK));
             float transferMoles = Mathf.Min(pipeExcessMoles, roomHeadroomMoles);
+            if (transferMoles > 0f)
+            {
+                rateFraction = rateMoles > 0f ? Mathf.Clamp01(transferMoles / rateMoles) : 1f;
+            }
             ReleaseToRoom(gasFlow, pipeCell, transferMoles, temperatureK, dt);
         }
 
@@ -1264,7 +1522,7 @@ namespace Mod1ThermoFluid
             {
                 return;
             }
-            ushort speciesIdx = ChooseSpecies();
+            ushort speciesIdx = ChooseSpecies(transferMoles);
             if (speciesIdx == ushort.MaxValue || speciesIdx >= ElementLoader.elements.Count)
             {
                 return;
@@ -1400,7 +1658,17 @@ namespace Mod1ThermoFluid
         private static float AddToNetwork(ConduitFlow gasFlow, int pipeCell, SimHashes element,
             float massKg, float temperatureK)
         {
-            float accepted = gasFlow.AddElement(pipeCell, element, massKg, temperatureK, 0, 0);
+            // INTO THE RUN AS ONE ATMOSPHERE FIRST, the fw surface the Active Vent uses
+            // (PumpMixtureToPipe). Since the intake levels its run every tick, and a levelled run
+            // has no Vacuum tile (GasMixtureFacade.LevelGasRun fills every tile while the run has mass),
+            // so vanilla AddElement refused carbon dioxide whenever no tile held it: a4h scrubbed 0.000 kg in 300 s while 168 kg passed. The vanilla path below stays for
+            // a run the facade refuses (full, or more species than tiles).
+            float accepted = GasMixtureFacade.AddToGasRun(pipeCell, element, massKg, temperatureK);
+            if (accepted > 0f)
+            {
+                return accepted;
+            }
+            accepted = gasFlow.AddElement(pipeCell, element, massKg, temperatureK, 0, 0);
             if (accepted > 0f)
             {
                 return accepted;
@@ -1648,7 +1916,7 @@ namespace Mod1ThermoFluid
         /// mid-fill refuses anything else, and otherwise whichever species is furthest behind its
         /// share of everything drawn so far.
         /// </summary>
-        private ushort ChooseSpecies()
+        private ushort ChooseSpecies(float transferMoles)
         {
             // ALWAYS BY DEFICIT. There used to be a branch here that matched whatever the outlet
             // tile already held, because a tile mid-fill refuses any other element -- and that
@@ -1676,8 +1944,20 @@ namespace Mod1ThermoFluid
                 return ushort.MaxValue;
             }
 
+            // A SPECIES THE PORT CANNOT FILL ONE TICK'S TAKE OF WAITS. A dupe's trace of methane at the port carried the largest deficit
+            // every tick, but the take is capped at the port's stock of it (PumpToPipe's and DrawToPipe's Mathf.Min on availableKg),
+            // so the intake moved grams a tick and the carbon loop starved at 0.0012 kg/s. Its deficit keeps
+            // growing while it waits, so it is drawn once diffusion gathers a full take of it at the port; when no
+            // species can fill a full take, the pick falls back to the species that moves the most this tick.
+            //
+            // NOT THE LARGEST DEFICIT. With the
+            // nose's Helium filter on the clean line the take was sized at ~81 mol a tick, more than any port stock (oxygen's full take 2.60 kg against 2.0-2.58 kg at the port), so every tick fell back --
+            // and by deficit that was carbon dioxide at 2-3 g at the port: 84 of 99 picks capped, the intake at
+            // 0.02 kg/s. The deficit still rules every full take above; the fallback only decides which partial one.
             ushort best = ushort.MaxValue;
             float bestDeficit = float.NegativeInfinity;
+            ushort fallback = ushort.MaxValue;
+            float fallbackTakeKg = 0f;
             foreach (System.Collections.Generic.KeyValuePair<ushort, float> entry in massBySpecies)
             {
                 if (entry.Value <= 0f)
@@ -1699,13 +1979,24 @@ namespace Mod1ThermoFluid
                 }
                 float share = entry.Value / totalMassKg;
                 float deficit = share * drawnSoFar - ExtractedKg(entry.Key);
+                float fullTakeKg = transferMoles * AtmosphereFacade.MolarMassGPerMol(entry.Key) / GramsPerKilogram;
+                float takeKg = Mathf.Min(fullTakeKg, atPortKg);
+                if (takeKg > fallbackTakeKg)
+                {
+                    fallbackTakeKg = takeKg;
+                    fallback = entry.Key;
+                }
+                if (atPortKg < fullTakeKg)
+                {
+                    continue;
+                }
                 if (deficit > bestDeficit)
                 {
                     bestDeficit = deficit;
                     best = entry.Key;
                 }
             }
-            return best;
+            return best != ushort.MaxValue ? best : fallback;
         }
 
         private float ExtractedKg(ushort speciesIdx)
@@ -1954,11 +2245,120 @@ namespace Mod1ThermoFluid
                 return;
             }
 
-            ConduitFlow.ConduitContents contents = gasFlow.GetContents(inputCell);
-            if (contents.mass <= 0f || contents.element == SimHashes.Vacuum)
+            // FROM ANYWHERE ON THE INPUT NETWORK, carbon dioxide first: the intake's AddToNetwork
+            // mirrored at the inlet. Reading only the port tile jammed the lander's cabin loop. A CO2 packet one tile upstream can
+            // move only into a Vacuum or CO2 tile (ConduitFlow), and the intake's
+            // AddToNetwork fallback keeps writing its oxygen straight into the port tile past that
+            // packet, so the port never held CO2 again and 0 kg was scrubbed in 120 s.
+            // THE WHOLE BUDGET EACH TICK, over as many parcels as it takes. One parcel a tick spent
+            // the 2 kg/s on a ~3 g carbon dioxide parcel whenever one stood anywhere on the input
+            // network, so nothing else passed, the dirty line jammed and the intake stalled.
+            // Bounded by the tiles a parcel can come from, so a stuck destination cannot spin.
+            float budgetKg = ThroughputKgPerSecond * dt;
+            ScrubMixture(gasFlow, inputCell, cleanCell, carbonCell, budgetKg);
+        }
+
+        /// <summary>
+        /// Mod: the tick moves the input run's MIXTURE through <see cref="GasRunMover"/>, carbon dioxide to the
+        /// carbon run and everything else to the clean run, gated on the input run above the higher of the two and at
+        /// most the moles that level it, within the 2 kg/s budget. This is Stationeers'
+        /// <c>FiltrationMachineBase.OnAtmosphericTick</c> shape (FiltrationMachineBase).
+        ///
+        /// Behavior : the parcel loop below wrote each parcel with vanilla
+        /// <c>AddElement</c>, which refuses a species the destination tile does not hold. In the levelled clean
+        /// run a He tile sat on the port and refused O2, so the scrubber stopped 2312 times and cabin CO2 rose. The same
+        /// write had no pressure gate and filled the clean run to 2.03 MPa. <see cref="ScrubParcel"/> is kept for an
+        /// input run that cannot be read (no managed reading), where it is still correct.
+        /// </summary>
+        private void ScrubMixture(ConduitFlow gasFlow, int inputCell, int cleanCell, int carbonCell, float budgetKg)
+        {
+            if (!gasFlow.HasConduit(cleanCell))
+            {
+                lastStop = "no conduit at clean out " + cleanCell;
+                ReportStop(0, budgetKg);
+                return;
+            }
+            GasRunMover.Move(inputCell, cleanCell, carbonCell, SimHashes.CarbonDioxide, 0f, budgetKg,
+                out GasRunMover.Outcome outcome, out float cleanKg, out float carbonKg);
+            ScrubbedKg += carbonKg;
+            PassedKg += cleanKg;
+            switch (outcome)
+            {
+                case GasRunMover.Outcome.Moved:
+                    return;
+                case GasRunMover.Outcome.Unread:
+                    for (int parcel = 0; parcel < MaxParcelsPerTick && budgetKg > 0f; parcel++)
+                    {
+                        float moved = ScrubParcel(gasFlow, inputCell, cleanCell, carbonCell, budgetKg);
+                        if (moved <= 0f)
+                        {
+                            ReportStop(parcel, budgetKg);
+                            return;
+                        }
+                        budgetKg -= moved;
+                    }
+                    return;
+                case GasRunMover.Outcome.Empty:
+                    lastStop = "no source";
+                    return;
+                default:
+                    // A valve at rest, not a stop: the input run is not above the higher of the clean and CO2 runs.
+                    lastStop = "held";
+                    return;
+            }
+        }
+
+        /// <summary>
+        /// REPORT ONLY: why a tick
+        /// stopped with budget left. a3y-2 caught the lander's intake line at the
+        /// intake's 5 MPa cut-off (PumpToPipe) while this scrubber's ports looked clear, and the cause is
+        /// not named. Every exit of ScrubParcel that moves 0 records itself in lastStop; a stop other
+        /// than an empty network is logged at most once per sim second.
+        /// </summary>
+        private string lastStop;
+        private float lastStopLogTime = -1f;
+        public int StopCount { get; private set; }
+
+        private void ReportStop(int parcel, float budgetLeftKg)
+        {
+            if (lastStop == null || lastStop.StartsWith("no source"))
             {
                 return;
             }
+            StopCount++;
+            float now = GameClock.Instance != null ? GameClock.Instance.GetTime() : 0f;
+            if (now - lastStopLogTime < 1f)
+            {
+                return;
+            }
+            lastStopLogTime = now;
+            Debug.Log(LogPrefix + string.Format("stop t={0:F1} after {1} parcel(s), {2:F3} kg budget left, stops so far {3}: {4}",
+                now, parcel, budgetLeftKg, StopCount, lastStop));
+        }
+
+        private static string TileText(ConduitFlow gasFlow, int cell)
+        {
+            ConduitFlow.ConduitContents c = gasFlow.GetContents(cell);
+            return cell + " " + c.element + " " + c.mass.ToString("F4") + " kg";
+        }
+
+        /// <summary>Upper bound on parcels one tick moves; well above any lander network's tiles.</summary>
+        private const int MaxParcelsPerTick = 64;
+
+        /// <summary>
+        /// Moves one parcel, at most <paramref name="budgetKg"/>, from the input network to the
+        /// output for its species. Returns the kilograms placed; 0 when nothing could move.
+        /// </summary>
+        private float ScrubParcel(ConduitFlow gasFlow, int inputCell, int cleanCell, int carbonCell,
+            float budgetKg)
+        {
+            int sourceCell = FindScrubSource(gasFlow, inputCell);
+            if (sourceCell == Grid.InvalidCell)
+            {
+                lastStop = "no source";
+                return 0f;
+            }
+            ConduitFlow.ConduitContents contents = gasFlow.GetContents(sourceCell);
 
             // A conduit tile holds one element, so a stream that is 4% carbon dioxide arrives as
             // occasional carbon dioxide tiles among the rest rather than as a fraction of every
@@ -1968,36 +2368,43 @@ namespace Mod1ThermoFluid
             int destination = isCarbonDioxide ? carbonCell : cleanCell;
             if (!gasFlow.HasConduit(destination))
             {
+                lastStop = "no conduit at " + (isCarbonDioxide ? "CO2" : "clean") + " out " + destination;
                 // The stream it cannot place backs up rather than being dropped. A scrubber whose
                 // carbon dioxide pipe is full stops scrubbing, which is the honest behaviour:
                 // the gas has to go somewhere and this building does not destroy it.
-                return;
+                return 0f;
             }
 
-            float takeKg = Mathf.Min(ThroughputKgPerSecond * dt, contents.mass);
+            float takeKg = Mathf.Min(budgetKg, contents.mass);
             if (takeKg <= 0f)
             {
-                return;
+                lastStop = "nothing to take at " + TileText(gasFlow, sourceCell);
+                return 0f;
             }
 
-            ConduitFlow.ConduitContents taken = gasFlow.RemoveElement(inputCell, takeKg);
+            ConduitFlow.ConduitContents taken = gasFlow.RemoveElement(sourceCell, takeKg);
             if (taken.mass <= 0f)
             {
-                return;
+                lastStop = "RemoveElement gave 0 at " + TileText(gasFlow, sourceCell);
+                return 0f;
             }
 
+            string destBefore = TileText(gasFlow, destination);
             float accepted = gasFlow.AddElement(destination, taken.element, taken.mass,
                 taken.temperature, taken.diseaseIdx, taken.diseaseCount);
             float rejected = taken.mass - accepted;
             if (rejected > 0f)
             {
-                gasFlow.AddElement(inputCell, taken.element, rejected, taken.temperature,
+                gasFlow.AddElement(sourceCell, taken.element, rejected, taken.temperature,
                     taken.diseaseIdx, taken.diseaseCount);
             }
 
             if (accepted <= 0f)
             {
-                return;
+                lastStop = string.Format("{0} out {1} refused {2} {3:F4} kg from {4} (source now {5})",
+                    isCarbonDioxide ? "CO2" : "clean", destBefore, taken.element, taken.mass, sourceCell,
+                    TileText(gasFlow, sourceCell));
+                return 0f;
             }
             if (isCarbonDioxide)
             {
@@ -2007,6 +2414,51 @@ namespace Mod1ThermoFluid
             {
                 PassedKg += accepted;
             }
+            return accepted;
+        }
+
+        /// <summary>
+        /// The tile of <paramref name="inputCell"/>'s network this tick's scrub takes from: the first
+        /// holding carbon dioxide, the port tile checked first; failing that, the first holding any
+        /// gas, the same order as <c>AirVentComponent.FindGasOnNetwork</c>. <c>Grid.InvalidCell</c>
+        /// when the whole network is empty.
+        /// </summary>
+        private static int FindScrubSource(ConduitFlow gasFlow, int inputCell)
+        {
+            ConduitFlow.ConduitContents own = gasFlow.GetContents(inputCell);
+            if (own.mass > 0f && own.element == SimHashes.CarbonDioxide)
+            {
+                return inputCell;
+            }
+            int[] cells = null;
+            PipeNetworkFacade.TryGetNetworkCells(inputCell, PipeContentType.Gas, out cells);
+            if (cells != null)
+            {
+                for (int i = 0; i < cells.Length; i++)
+                {
+                    ConduitFlow.ConduitContents contents = gasFlow.GetContents(cells[i]);
+                    if (contents.mass > 0f && contents.element == SimHashes.CarbonDioxide)
+                    {
+                        return cells[i];
+                    }
+                }
+            }
+            if (own.mass > 0f && own.element != SimHashes.Vacuum)
+            {
+                return inputCell;
+            }
+            if (cells != null)
+            {
+                for (int i = 0; i < cells.Length; i++)
+                {
+                    ConduitFlow.ConduitContents contents = gasFlow.GetContents(cells[i]);
+                    if (contents.mass > 0f && contents.element != SimHashes.Vacuum)
+                    {
+                        return cells[i];
+                    }
+                }
+            }
+            return Grid.InvalidCell;
         }
     }
 }

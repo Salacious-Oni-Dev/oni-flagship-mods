@@ -1,0 +1,93 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Mod3DynamicPlanet</RootNamespace>
+    <AssemblyName>Mod3DynamicPlanet</AssemblyName>
+    <Version>0.1.0-beta.1</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Compile the source files listed below. Default source globbing is disabled, so add each new .cs file explicitly. Sources belonging to separate projects remain in those projects. -->
+    <Compile Include="Mod.cs" />
+    <Compile Include="HonestHeater.cs" />
+    <Compile Include="HabPanel.cs" />
+    <Compile Include="CraterBed.cs" />
+    <Compile Include="Mars.cs" />
+    <Compile Include="MarsCryoPods.cs" />
+    <Compile Include="MarsPrompts.cs" />
+    <Compile Include="MarsNotices.cs" />
+    <Compile Include="MarsNoticeStrings.cs" />
+    <Compile Include="MarsTutorials.cs" />
+    <Compile Include="MarsHabGuide.cs" />
+    <Compile Include="MarsStageGuide.cs" />
+    <Compile Include="DupeReach.cs" />
+    <Compile Include="Mod3Options.cs" />
+    <Compile Include="MarsIntro.cs" />
+    <Compile Include="MarsDescent.cs" />
+    <Compile Include="MarsVictory.cs" />
+    <Compile Include="AstronautPlaystyle.cs" />
+    <Compile Include="MarsRocket.cs" />
+    <Compile Include="ExteriorDoorAir.cs" />
+    <Compile Include="LanderAirlock.cs" />
+    <Compile Include="LanderAirlockHatch.cs" />
+    <Compile Include="LanderScrubber.cs" />
+    <Compile Include="LanderHeFilter.cs" />
+    <Compile Include="LanderDockFeed.cs" />
+    <Compile Include="DockFeedDemand.cs" />
+    <Compile Include="LanderFurnish.cs" />
+    <Compile Include="BayBin.cs" />
+    <Compile Include="LandingFillBlend.cs" />
+    <Compile Include="HabAlloy.cs" />
+    <Compile Include="LanderGating.cs" />
+    <Compile Include="HullExhaust.cs" />
+    <Compile Include="LanderAirlockPort.cs" />
+    <Compile Include="HullIntake.cs" />
+    <Compile Include="StorageTileFood.cs" />
+    <Compile Include="ToiletWaterSource.cs" />
+    <Compile Include="SanitizerAlcohol.cs" />
+    <Compile Include="CompostRegolith.cs" />
+    <Compile Include="MarsCrew.cs" />
+    <Compile Include="MarsLoadout.cs" />
+    <Compile Include="MarsNames.cs" />
+    <Compile Include="CO2Splitter.cs" />
+    <Compile Include="MarsHeatLedger.cs" />
+    <Compile Include="MarsLayoutRepair.cs" />
+    <Compile Include="EarthHome.cs" />
+    <!-- The cabin's scrubber chip (LanderScrubber.cs), read from the assembly so no copy of the
+         program travels beside the dll. -->
+    <EmbeddedResource Include="programs\lander-scrubber.ic10" LogicalName="LanderScrubber.ic10" />
+    <None Include="mod.yaml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="mod_info.yaml" CopyToOutputDirectory="PreserveNewest" />
+    <!-- WORLDGEN YAML IS LOADED BY THE GAME, NOT BY US, and the directory layout is the
+         interface. KMod maps a mod's root onto Application.streamingAssetsPath and inserts it
+         at the front of Klei.FileSystem.file_sources, so a file at worldgen/worlds/Mars.yaml
+         is read by ProcGen.SettingsCache at exactly the virtual path Klei's own worlds live
+         at. A top-level directory named "worldgen" is also what makes KMod.Mod.AddDirectory
+         classify this mod as providing Content.LayerableFiles in the first place. A recursive
+         glob with a Link that preserves the relative path, for the same reason Mod 1's anim
+         assets use one: a flattened copy registers nothing. -->
+    <None Include="worldgen\**\*" CopyToOutputDirectory="PreserveNewest">
+      <Link>worldgen\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Reference for compilation only. Private=false: do NOT copy OniFramework.dll into this
+         mod's own output. OniFramework ships as its own separate mod that this one depends on
+         being installed; bundling a second copy caused a real TypeLoadException in a live game
+         (Mono loads one assembly per name, so whichever copy loads first wins process-wide). -->
+    <ProjectReference Include="$(OniFrameworkDir)OniFramework/OniFramework.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+  </ItemGroup>
+  <!-- The Mars victory (MarsVictory.cs) passes the cinematic AudioMixer snapshots, FMOD EventReferences. The game
+       ships the assembly; compiled against, never copied (as Mod 2 does). -->
+  <ItemGroup>
+    <!-- MarsTutorials wraps an opened message card's LocText (a TextMeshProUGUI); compiled against, never copied. -->
+    <Reference Include="Unity.TextMeshPro">
+      <HintPath>$(ModLibDir)Unity.TextMeshPro.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="FMODUnity">
+      <HintPath>$(ModLibDir)FMODUnity.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

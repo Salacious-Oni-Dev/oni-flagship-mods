@@ -81,6 +81,25 @@ namespace Mod2MatterEnvironment
                 carbon: 1f, hydrogen: 0f, oxygen: 0f, ash: 0f,
                 heatingValueJPerKg: Combustion.CarbonHeatingValueJPerKg,
                 source: "carbon to CO2, 393.5 kJ/mol"));
+
+            // Sulfur burns to sulfur dioxide: S + O2 -> SO2, dH -296.8
+            // kJ/mol S [CRC], 9.2576 MJ/kg over 32.06 g/mol. Pure, so no ash and no soot.
+            Combustion.Register(new CombustionFuel(SimHashes.Sulfur,
+                carbon: 0f, hydrogen: 0f, oxygen: 0f, sulfur: 1f, ash: 0f,
+                heatingValueJPerKg: Combustion.SulfurHeatingValueJPerKg,
+                sulfurProduct: ChemElementsSulfur.GasHash,
+                source: "S to SO2, 296.8 kJ/mol [CRC]"));
+
+            // Hydrogen burns in chlorine to hydrogen chloride:
+            // + Cl2 -> 2 HCl, dH -184.62 kJ/mol (2 x dfH HCl(g) -92.31 [CRC]), 91.58 MJ/kg
+            // over 2.016 g/mol. Cl2 per kg is 70.906 / 2.016 (Klei's 34.453 for chlorine is
+            // atomic and mistyped; the sim seeds 70.906). The HCl is the hydrogen plus that,
+            // 72.922 / 2.016 = 2 x 36.461 / 2.016. An industrial HCl burner is this flame.
+            Combustion.Register(new CombustionFuel(SimHashes.Hydrogen, SimHashes.ChlorineGas,
+                oxidiserPerHydrogen: 70.906f / 2.016f,
+                hydrogenProduct: ChemElementsCompounds.HClGasHash,
+                heatingValueJPerKg: 91.58e6f,
+                source: "H2 + Cl2 -> 2 HCl, 184.62 kJ/mol H2 [CRC]"));
         }
 
         /// <summary>
@@ -97,6 +116,12 @@ namespace Mod2MatterEnvironment
             Ignition.SetAutoIgnition(SimHashes.Methane, 573.15f, 0.016043f);
             Ignition.SetAutoIgnition(SimHashes.Hydrogen, 573.15f, 0.002016f);
             Ignition.SetAutoIgnition(SimHashes.EthanolGas, 673.15f, 0.046069f);
+            // Solid sulfur: above 505 K with
+            // oxygen in reach, one mole S = 32.06 g as the rows above.
+            Ignition.SetAutoIgnition(SimHashes.Sulfur, 505f, 0.03206f);
+            // Chlorine is an oxidiser for hydrogen. Hydrogen keeps its one
+            // auto-ignition row, 573.15 K, whichever oxidiser is in reach.
+            Ignition.SetOxidiser(SimHashes.ChlorineGas, 1f);
         }
     }
 }

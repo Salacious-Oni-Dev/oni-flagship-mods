@@ -1,0 +1,3 @@
+title: "Backwards Physics"
+description: "Oxygen Not Included: now with actual reasons for the oxygen to be not included. Three switches that run the real simulation backwards. Alt+Shift+G: gravity points up, so water pours up and pools on the ceiling, heavy gases rise above light ones, and sand and dirt fall up. Alt+Shift+H: heat flows from cold to hot, so hot spots get hotter and cold spots colder, by up to 50 degrees, with energy still conserved. Alt+Shift+P: phase changes run backwards, so water boiled past 100 C freezes and water chilled below 0 C boils. Each switch is saved with the colony and starts off. Requires the custom SimDLL (0.75 or newer) and OniFramework."
+staticID: "BackwardsPhysics"

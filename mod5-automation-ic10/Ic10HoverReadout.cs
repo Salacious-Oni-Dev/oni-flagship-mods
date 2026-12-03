@@ -63,34 +63,44 @@ namespace Mod5AutomationIc10
 
         private static void Draw(HoverTextDrawer drawer, int cell)
         {
+            string[] lines = NarratorLines(cell);
+            if (lines == null) return;
+            drawer.BeginShadowBar();
+            drawer.DrawText(lines[0].ToUpperInvariant(), HoverCard.TitleStyle);
+            for (int i = 1; i < lines.Length; i++) Line(drawer, lines[i]);
+            drawer.EndShadowBar();
+        }
+
+        internal static string[] NarratorLines(int cell)
+        {
             IIc10Device device;
             GameObject go = DeviceBuilding(cell, out device);
             if (go == null)
             {
-                return;
+                return null;
             }
-            drawer.BeginShadowBar();
-            drawer.DrawText(("IC10 device: " + go.GetProperName()).ToUpperInvariant(), HoverCard.TitleStyle);
+            var lines = new List<string>();
+            lines.Add("IC10 device: " + Util.StripTextFormatting(go.GetProperName()));
             Ic10DisplayBrick display = go.GetComponent<Ic10DisplayBrick>();
             if (display != null)
             {
-                Line(drawer, "Shows: " + (display.Lit ? "'" + display.Text + "'" : "nothing (dark)"));
+                lines.Add("Shows: " + (display.Lit ? "'" + display.Text + "'" : "nothing (dark)"));
             }
             Ic10HousingBuilding housing = go.GetComponent<Ic10HousingBuilding>();
             if (housing != null && housing.Chip != null)
             {
-                Line(drawer, "Program line: " + housing.Chip.LineNumber + ", error: " + (housing.ErrorText() ?? "none"));
+                lines.Add("Program line: " + housing.Chip.LineNumber + ", error: " + (housing.ErrorText() ?? "none"));
                 System.Text.StringBuilder registers = new System.Text.StringBuilder();
                 for (int i = 0; i < 16; i++)
                 {
                     if (i == 8)
                     {
-                        Line(drawer, registers.ToString());
+                        lines.Add(registers.ToString());
                         registers.Length = 0;
                     }
                     registers.Append(i % 8 == 0 ? "" : "  ").Append('r').Append(i).Append(' ').Append(Number(housing.Chip.GetRegister(i)));
                 }
-                Line(drawer, registers.ToString());
+                lines.Add(registers.ToString());
             }
             foreach (KeyValuePair<string, int> type in Ic10Devices.Enums.LogicType.Pairs)
             {
@@ -107,9 +117,9 @@ namespace Mod5AutomationIc10
                 {
                     continue;
                 }
-                Line(drawer, type.Key + ": " + Format(type.Key, value));
+                lines.Add(type.Key + ": " + Format(type.Key, value));
             }
-            drawer.EndShadowBar();
+            return lines.ToArray();
         }
 
         private static void Line(HoverTextDrawer drawer, string text)
